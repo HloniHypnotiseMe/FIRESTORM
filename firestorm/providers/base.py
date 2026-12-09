@@ -1,5 +1,6 @@
 """Provider interface."""
 from abc import ABC, abstractmethod
+
 from firestorm.models import ScrapeResult
 
 
