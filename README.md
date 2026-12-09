@@ -8,17 +8,17 @@ FIRESTORM coordinates compliant public-web collection through interchangeable pr
 
 ## Start here
 
-➡️ **[START_HERE.md](START_HERE.md)** — installation, configuration, first run, agents, and troubleshooting.
+**[START_HERE.md](START_HERE.md)** — installation, configuration, first run, agents, and troubleshooting.
 
 ## Current implementation
 
 - Async provider contract and provider registry.
 - HTTPX baseline provider (no vendor key required).
-- Optional Scrapling, Firecrawl, and Apify providers.
+- Optional Scrapling, Firecrawl, and Apify adapters.
 - Deterministic provider selection and explicit provider override.
 - Structured result model with URL, title, text, metadata, provider, timestamp, and warnings.
 - JSON output CLI.
-- Tests with mocked external services; live vendor credentials are not required for unit tests.
+- Unit tests for provider routing and target-policy checks; live provider integration tests remain pending.
 
 ## Quick start
 
@@ -27,6 +27,7 @@ python -m venv .venv
 # Windows: .venv\Scripts\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
+firestorm providers
 firestorm scrape https://example.com
 ```
 
@@ -36,7 +37,7 @@ Copy `.env.example` to `.env` and add only the provider keys you intend to use. 
 
 ## Status
 
-This is the first standalone foundation release. Unit tests cover the core contract and routing. Live provider checks, DNS connection pinning, distributed execution, persistence, and production deployment remain explicit follow-up gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
+This is the first standalone foundation release. Live provider checks, DNS connection pinning, distributed execution, persistence, and production deployment remain explicit follow-up gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
