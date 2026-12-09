@@ -1,8 +1,10 @@
 """Command-line interface."""
 import asyncio
 import json
+
 import typer
 from rich import print
+
 from firestorm.config import Settings
 from firestorm.orchestrator import Orchestrator
 
@@ -20,8 +22,11 @@ def providers():
 
 
 @app.command()
-def scrape(url: str, provider: str = typer.Option(None, help="Explicit provider name"),
-           json_output: bool = typer.Option(False, "--json", help="Print normalized JSON")):
+def scrape(
+    url: str,
+    provider: str = typer.Option(None, help="Explicit provider name"),
+    json_output: bool = typer.Option(False, "--json", help="Print normalized JSON"),
+):
     """Collect one authorized public page."""
     result = asyncio.run(Orchestrator.from_settings(Settings.from_env()).scrape(url, provider))
     if json_output:
