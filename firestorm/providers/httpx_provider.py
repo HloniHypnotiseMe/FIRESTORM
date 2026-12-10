@@ -79,12 +79,15 @@ def build_pinned_request(
         extensions=extensions,
     )
 
+
 class HttpxProvider(Provider):
     name = "httpx"
 
     def __init__(
-        self, timeout: float = 20, max_bytes: int = 2_000_000,
-        user_agent: str = "FIRESTORM/0.1"
+        self,
+        timeout: float = 20,
+        max_bytes: int = 2_000_000,
+        user_agent: str = "FIRESTORM/0.1",
     ):
         self.timeout = timeout
         self.max_bytes = max_bytes
@@ -105,7 +108,8 @@ class HttpxProvider(Provider):
                 response = await client.send(request, stream=True)
             except httpx.HTTPError as exc:
                 raise sanitized_provider_error(self.name, exc) from None
-            async with response:
+
+            try:
                 if response.is_redirect:
                     raise ValueError(
                         "Redirects are not followed automatically; validate the destination separately"
@@ -114,9 +118,15 @@ class HttpxProvider(Provider):
                     response.raise_for_status()
                 except httpx.HTTPError as exc:
                     raise sanitized_provider_error(self.name, exc) from None
+
                 content_length = response.headers.get("content-length")
-                if content_length and content_length.isdigit() and int(content_length) > self.max_bytes:
+                if (
+                    content_length
+                    and content_length.isdigit()
+                    and int(content_length) > self.max_bytes
+                ):
                     raise ValueError("Response exceeds configured byte limit")
+
                 chunks = bytearray()
                 try:
                     async for chunk in response.aiter_bytes():
@@ -125,10 +135,13 @@ class HttpxProvider(Provider):
                             raise ValueError("Response exceeds configured byte limit")
                 except httpx.HTTPError as exc:
                     raise sanitized_provider_error(self.name, exc) from None
+
                 body = bytes(chunks)
                 content_type = response.headers.get("content-type", "")
                 response_status = response.status_code
                 response_encoding = response.encoding or "utf-8"
+            finally:
+                await response.aclose()
 
         decoded = body.decode(response_encoding, errors="replace")
         if "html" not in content_type.lower():
@@ -141,7 +154,11 @@ class HttpxProvider(Provider):
                 node.decompose()
             text = soup.get_text(" ", strip=True)
         return ScrapeResult(
-            requested_url=url, final_url=url, provider=self.name,
-            status_code=response_status, title=title, text=text,
+            requested_url=url,
+            final_url=url,
+            provider=self.name,
+            status_code=response_status,
+            title=title,
+            text=text,
             metadata={"content_type": content_type, "pinned_ip": addresses[0]},
         )
