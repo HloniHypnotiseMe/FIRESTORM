@@ -15,10 +15,10 @@
 - [x] Provider timeout and retry configuration
 - [x] URL length bounds
 - [x] Per-host in-process request budgets and concurrency caps
-- [ ] Authentication and per-customer authorization (not applicable to the current local CLI; required before exposing a network service)
+- [ ] Authentication and per-customer authorization (required before exposing a network service; design gate documented in [deployment security baseline](DEPLOYMENT_SECURITY.md))
 - [x] Exclude provider credentials from Settings representations; redact common secrets in normalized URLs, nested metadata, warnings, and wrapped provider errors
 - [x] Review current logging surface (no application logging calls); document safe logging requirements before logging is introduced
-- [ ] Provider-specific SSRF and outbound egress controls at deployment boundary
+- [ ] Provider-specific SSRF and outbound egress controls at deployment boundary (implementation and host verification pending; see [deployment security baseline](DEPLOYMENT_SECURITY.md))
 - [x] Security regression coverage for SSRF target validation, DNS failures, URL bounds, HTTPX redirects/response caps, and secret redaction
 
 ## Remaining stages
