@@ -40,7 +40,7 @@ def validate_target(url: str, max_url_length: int = 2048) -> None:
         literal_ip = None
 
     if literal_ip is not None:
-        if not literal_ip.is_global:
+        if not literal_ip.is_global or literal_ip.is_multicast:
             raise ValueError("Non-public IP targets are not allowed")
         return
 
@@ -62,5 +62,5 @@ def validate_target(url: str, max_url_length: int = 2048) -> None:
             ip = ipaddress.ip_address(address)
         except ValueError as exc:
             raise ValueError("DNS returned an invalid IP address") from exc
-        if not ip.is_global:
+        if not ip.is_global or ip.is_multicast:
             raise ValueError("Target hostname resolves to a non-public IP address")
