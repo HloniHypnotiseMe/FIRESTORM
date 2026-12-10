@@ -43,7 +43,7 @@ class FirecrawlProvider(Provider):
             legacy_client = getattr(app, "v1", app)
             scrape_url = getattr(legacy_client, "scrape_url", None)
             if not callable(scrape_url):
-                raise RuntimeError(
+                raise TypeError(
                     "Installed Firecrawl SDK exposes neither scrape() nor "
                     "v1.scrape_url()"
                 )
