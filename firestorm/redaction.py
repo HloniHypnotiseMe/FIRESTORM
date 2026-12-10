@@ -14,7 +14,13 @@ _SENSITIVE_ASSIGNMENT = re.compile(
     r"\s*[:=]\s*)([\"']?)([^\s,;&\"']+)"
 )
 _BEARER = re.compile(r"(?i)\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*")
+_BASIC = re.compile(r"(?i)\b(Basic\s+)[A-Za-z0-9+/]+=*")
 _URL = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
+
+
+def _normalized_key(key: object) -> str:
+    value = re.sub(r"(?<!^)(?=[A-Z])", "_", str(key)).lower()
+    return value.replace("-", "_")
 
 
 def redact_url_secrets(url: str) -> str:
@@ -34,16 +40,17 @@ def redact_url_secrets(url: str) -> str:
         netloc = f"{host}:{port}" if port is not None else host
 
     query = [
-        (key, "[REDACTED]" if key.lower().replace("-", "_") in SENSITIVE_KEYS else value)
+        (key, "[REDACTED]" if _normalized_key(key) in SENSITIVE_KEYS else value)
         for key, value in parse_qsl(parts.query, keep_blank_values=True)
     ]
     return urlunsplit((parts.scheme, netloc, parts.path, urlencode(query), parts.fragment))
 
 
 def redact_sensitive_text(value: str) -> str:
-    """Redact URLs, common inline credential assignments, and bearer tokens."""
+    """Redact URLs, common inline credential assignments, and auth tokens."""
     value = _URL.sub(lambda match: redact_url_secrets(match.group(0)), value)
     value = _BEARER.sub(r"\1[REDACTED]", value)
+    value = _BASIC.sub(r"\1[REDACTED]", value)
     return _SENSITIVE_ASSIGNMENT.sub(r"\1\2[REDACTED]", value)
 
 
@@ -52,8 +59,15 @@ def redact_metadata(value):
     if isinstance(value, Mapping):
         cleaned = {}
         for key, item in value.items():
-            normalized_key = str(key).lower().replace("-", "_")
-            cleaned[key] = "[REDACTED]" if normalized_key in SENSITIVE_KEYS else redact_metadata(item)
+            normalized_key = _normalized_key(key)
+            is_header_secret = normalized_key.startswith("x_") and (
+                normalized_key[2:] in SENSITIVE_KEYS
+            )
+            cleaned[key] = (
+                "[REDACTED]"
+                if normalized_key in SENSITIVE_KEYS or is_header_secret
+                else redact_metadata(item)
+            )
         return cleaned
     if isinstance(value, list):
         return [redact_metadata(item) for item in value]
