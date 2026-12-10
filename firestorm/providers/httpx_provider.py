@@ -1,6 +1,7 @@
 """HTTPX provider with connection-level public-IP pinning."""
 import ipaddress
 import socket
+from typing import ClassVar
 from urllib.parse import urlparse
 
 import httpx
@@ -83,7 +84,7 @@ def build_pinned_request(
 
 class HttpxProvider(Provider):
     name = "httpx"
-    RETRYABLE_STATUS_CODES = {408, 425, 429}
+    RETRYABLE_STATUS_CODES: ClassVar[set[int]] = {408, 425, 429}
 
     def __init__(
         self,
