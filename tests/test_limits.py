@@ -1,4 +1,5 @@
 import asyncio
+from typing import ClassVar
 
 import pytest
 
@@ -47,7 +48,7 @@ async def test_limiter_enforces_rolling_requests_per_minute(monkeypatch):
 
     class Clock:
         now = 100.0
-        delays = []
+        delays: ClassVar[list[float]] = []
 
         @classmethod
         def monotonic(cls):
