@@ -13,7 +13,10 @@ def build_registry(settings: Settings) -> dict:
         )
     if settings.enable_scrapling:
         from firestorm.providers.scrapling_provider import ScraplingProvider
-        providers["scrapling"] = ScraplingProvider()
+        providers["scrapling"] = ScraplingProvider(
+            timeout=settings.timeout_seconds,
+            max_bytes=settings.max_response_bytes,
+        )
     if settings.enable_firecrawl and settings.firecrawl_api_key:
         from firestorm.providers.firecrawl_provider import FirecrawlProvider
         providers["firecrawl"] = FirecrawlProvider(settings.firecrawl_api_key)
