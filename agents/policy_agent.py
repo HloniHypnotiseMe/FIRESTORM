@@ -4,7 +4,7 @@ import socket
 from urllib.parse import urlparse
 
 
-def validate_target(url: str) -> None:
+def validate_target(url: str, max_url_length: int = 2048) -> None:
     """Reject malformed, credentialed, local, and non-public HTTP(S) targets.
 
     DNS answers are checked before handing the URL to any provider. This is a
@@ -12,6 +12,11 @@ def validate_target(url: str) -> None:
     hostname independently, so deployments must still apply network egress
     controls and redirect validation at the provider boundary.
     """
+    if not isinstance(url, str) or not url:
+        raise ValueError("Target URL must be a non-empty string")
+    if len(url) > max_url_length:
+        raise ValueError(f"Target URL exceeds configured limit of {max_url_length} characters")
+
     try:
         parsed = urlparse(url)
         port = parsed.port
