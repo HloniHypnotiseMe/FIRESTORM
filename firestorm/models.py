@@ -4,7 +4,6 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
-
 _SENSITIVE_QUERY_KEYS = {
     "access_token",
     "api_key",
