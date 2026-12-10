@@ -55,7 +55,9 @@ class ScraplingProvider(Provider):
             text=text,
             metadata={"response_bytes": len(body)},
             warnings=[
-                "Scrapling enforces its request timeout and FIRESTORM checks the "
-                "downloaded body size; the size check occurs after download."
+                (
+                    "Scrapling enforces its request timeout and FIRESTORM checks the "
+                    "downloaded body size; the size check occurs after download."
+                )
             ],
         )
