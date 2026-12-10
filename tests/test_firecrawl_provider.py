@@ -1,4 +1,4 @@
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 
 import pytest
 
