@@ -15,7 +15,22 @@ class Settings:
     apify_api_token: str | None = None
     timeout_seconds: float = 20.0
     max_response_bytes: int = 2_000_000
+    max_url_length: int = 2048
+    requests_per_minute_per_host: int = 30
+    max_concurrent_per_host: int = 2
     user_agent: str = "FIRESTORM/0.1"
+
+    def __post_init__(self):
+        if self.timeout_seconds <= 0:
+            raise ValueError("timeout_seconds must be greater than zero")
+        for name in (
+            "max_response_bytes",
+            "max_url_length",
+            "requests_per_minute_per_host",
+            "max_concurrent_per_host",
+        ):
+            if getattr(self, name) <= 0:
+                raise ValueError(f"{name} must be greater than zero")
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -29,5 +44,12 @@ class Settings:
             apify_api_token=os.getenv("APIFY_API_TOKEN") or None,
             timeout_seconds=float(os.getenv("FIRESTORM_TIMEOUT_SECONDS", "20")),
             max_response_bytes=int(os.getenv("FIRESTORM_MAX_RESPONSE_BYTES", "2000000")),
+            max_url_length=int(os.getenv("FIRESTORM_MAX_URL_LENGTH", "2048")),
+            requests_per_minute_per_host=int(
+                os.getenv("FIRESTORM_REQUESTS_PER_MINUTE_PER_HOST", "30")
+            ),
+            max_concurrent_per_host=int(
+                os.getenv("FIRESTORM_MAX_CONCURRENT_PER_HOST", "2")
+            ),
             user_agent=os.getenv("FIRESTORM_USER_AGENT", "FIRESTORM/0.1"),
         )
