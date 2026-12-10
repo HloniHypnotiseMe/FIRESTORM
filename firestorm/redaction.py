@@ -4,29 +4,16 @@ from collections.abc import Mapping
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 SENSITIVE_KEYS = {
-    "access_token",
-    "api_key",
-    "apikey",
-    "auth",
-    "authorization",
-    "client_secret",
-    "cookie",
-    "key",
-    "password",
-    "passwd",
-    "refresh_token",
-    "secret",
-    "session",
-    "sig",
-    "signature",
-    "token",
+    "access_token", "api_key", "apikey", "auth", "authorization",
+    "client_secret", "cookie", "key", "password", "passwd",
+    "refresh_token", "secret", "session", "sig", "signature", "token",
 }
 _SENSITIVE_ASSIGNMENT = re.compile(
-    r"(?i)(\\b(?:access[_-]?token|api[_-]?key|apikey|authorization|client[_-]?secret|"
-    r"cookie|password|passwd|refresh[_-]?token|secret|session|signature|token)\\b"
-    r"\\s*[:=]\\s*)([\"']?)([^\\s,;&\"']+)"
+    r"(?i)(\b(?:access[_-]?token|api[_-]?key|apikey|authorization|client[_-]?secret|"
+    r"cookie|password|passwd|refresh[_-]?token|secret|session|signature|token)\b"
+    r"\s*[:=]\s*)([\"']?)([^\s,;&\"']+)"
 )
-_BEARER = re.compile(r"(?i)\\b(Bearer\\s+)[A-Za-z0-9._~+/-]+=*")
+_BEARER = re.compile(r"(?i)\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*")
 
 
 def redact_url_secrets(url: str) -> str:
@@ -60,8 +47,8 @@ def redact_sensitive_text(value: str) -> str:
         parts = None
     if parts is not None and parts.scheme in {"http", "https"} and parts.netloc:
         value = redact_url_secrets(value)
-    value = _BEARER.sub(r"\\1[REDACTED]", value)
-    return _SENSITIVE_ASSIGNMENT.sub(r"\\1\\2[REDACTED]", value)
+    value = _BEARER.sub(r"\1[REDACTED]", value)
+    return _SENSITIVE_ASSIGNMENT.sub(r"\1\2[REDACTED]", value)
 
 
 def redact_metadata(value):
