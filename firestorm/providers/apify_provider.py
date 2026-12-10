@@ -18,6 +18,7 @@ class ApifyProvider(Provider):
         except ImportError as exc:
             raise RuntimeError("Install FIRESTORM with the [apify] extra") from exc
         import asyncio
+
         client = ApifyClient(self.token)
         run_input = {
             "startUrls": [{"url": url}],
@@ -25,13 +26,39 @@ class ApifyProvider(Provider):
             "crawlerType": "playwright:firefox",
             "maxConcurrency": 1,
         }
-        run = await asyncio.to_thread(client.actor(self.actor_id).call, run_input=run_input)
-        dataset_id = run.get("defaultDatasetId")
-        items = await asyncio.to_thread(client.dataset(dataset_id).list_items, limit=1)
+        run = await asyncio.to_thread(
+            client.actor(self.actor_id).call,
+            run_input=run_input,
+        )
+
+        # Recent Apify Python SDK versions return a Pydantic Run model,
+        # not a plain dict. Serialize using API aliases to retain
+        # defaultDatasetId while remaining compatible with dict responses.
+        if isinstance(run, dict):
+            run_data = run
+        elif hasattr(run, "model_dump"):
+            run_data = run.model_dump(by_alias=True)
+        else:
+            run_data = vars(run)
+
+        dataset_id = run_data.get("defaultDatasetId") or run_data.get("default_dataset_id")
+        if not dataset_id:
+            raise RuntimeError(
+                "Apify Actor completed without a default dataset ID. "
+                f"Run status: {run_data.get('status', 'unknown')}"
+            )
+
+        items = await asyncio.to_thread(
+            client.dataset(dataset_id).list_items,
+            limit=1,
+        )
         item = (items.items or [{}])[0]
         text = item.get("text") or item.get("markdown") or item.get("html") or ""
         return ScrapeResult(
-            requested_url=url, final_url=item.get("url", url), provider=self.name,
-            title=item.get("title"), text=text,
+            requested_url=url,
+            final_url=item.get("url", url),
+            provider=self.name,
+            title=item.get("title"),
+            text=text,
             metadata={"actor_id": self.actor_id, "dataset_id": dataset_id},
         )
