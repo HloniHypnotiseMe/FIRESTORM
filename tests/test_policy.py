@@ -1,3 +1,5 @@
+import socket
+
 import pytest
 
 from agents.policy_agent import validate_target
@@ -20,11 +22,62 @@ def test_rejects_embedded_credentials():
     "http://[::1]/",
     "http://service.internal/",
     "http://host.local/",
+    "http://host.test/",
 ])
-def test_rejects_private_and_internal_targets(url):
+def test_rejects_private_and_reserved_targets(url):
     with pytest.raises(ValueError):
         validate_target(url)
 
 
-def test_accepts_public_https_hostname():
+def test_rejects_invalid_port():
+    with pytest.raises(ValueError, match="invalid port"):
+        validate_target("https://example.com:invalid/")
+
+
+def test_rejects_hostname_resolving_to_private_address(monkeypatch):
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.0.0.8", 443))
+        ],
+    )
+    with pytest.raises(ValueError, match="non-public"):
+        validate_target("https://example.com")
+
+
+def test_rejects_mixed_public_and_private_dns_answers(monkeypatch):
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443)),
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.168.1.10", 443)),
+        ],
+    )
+    with pytest.raises(ValueError, match="non-public"):
+        validate_target("https://example.com")
+
+
+def test_rejects_unresolvable_hostname(monkeypatch):
+    def fail_resolution(*args, **kwargs):
+        raise socket.gaierror("name resolution failed")
+
+    monkeypatch.setattr(socket, "getaddrinfo", fail_resolution)
+    with pytest.raises(ValueError, match="could not be resolved"):
+        validate_target("https://does-not-resolve.example")
+
+
+def test_accepts_public_https_hostname(monkeypatch):
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *args, **kwargs: [
+            (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))
+        ],
+    )
     validate_target("https://example.com/path")
+
+
+def test_accepts_public_ip_literal():
+    validate_target("https://8.8.8.8/")
