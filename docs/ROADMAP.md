@@ -19,7 +19,7 @@
 - [x] Exclude provider credentials from Settings representations; redact common secrets in normalized URLs, nested metadata, warnings, and wrapped provider errors
 - [x] Review current logging surface (no application logging calls); document safe logging requirements before logging is introduced
 - [ ] Provider-specific SSRF and outbound egress controls at deployment boundary
-- [ ] Security regression suite and abuse tests
+- [x] Security regression coverage for SSRF target validation, DNS failures, URL bounds, HTTPX redirects/response caps, and secret redaction
 
 ## Remaining stages
 - [ ] Stage 2: retry policies, queues, job tracking/cancellation, provider health/failover, load tests
