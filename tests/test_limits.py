@@ -39,3 +39,32 @@ def test_limiter_rejects_invalid_limits():
         HostRequestLimiter(requests_per_minute=0)
     with pytest.raises(ValueError, match="max_concurrent_per_host"):
         HostRequestLimiter(max_concurrent_per_host=0)
+
+
+@pytest.mark.asyncio
+async def test_limiter_enforces_rolling_requests_per_minute(monkeypatch):
+    from firestorm import limits as limits_module
+
+    class Clock:
+        now = 100.0
+        delays = []
+
+        @classmethod
+        def monotonic(cls):
+            return cls.now
+
+        @classmethod
+        async def sleep(cls, delay):
+            cls.delays.append(delay)
+            cls.now += delay
+
+    monkeypatch.setattr(limits_module.time, "monotonic", Clock.monotonic)
+    monkeypatch.setattr(limits_module.asyncio, "sleep", Clock.sleep)
+    limiter = HostRequestLimiter(requests_per_minute=1, max_concurrent_per_host=1)
+
+    async with limiter.limit("https://example.com/first"):
+        pass
+    async with limiter.limit("https://example.com/second"):
+        pass
+
+    assert Clock.delays == [60.0]
