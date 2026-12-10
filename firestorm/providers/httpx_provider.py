@@ -8,6 +8,7 @@ from bs4 import BeautifulSoup
 
 from firestorm.models import ScrapeResult
 from firestorm.providers.base import Provider
+from firestorm.redaction import sanitized_provider_error
 
 
 def resolve_public_addresses(url: str) -> tuple[str, str, int, list[str]]:
@@ -100,21 +101,30 @@ class HttpxProvider(Provider):
             trust_env=False,
         ) as client:
             request = build_pinned_request(client, url, addresses[0], self.user_agent)
-            response = await client.send(request, stream=True)
+            try:
+                response = await client.send(request, stream=True)
+            except httpx.HTTPError as exc:
+                raise sanitized_provider_error(self.name, exc) from None
             async with response:
                 if response.is_redirect:
                     raise ValueError(
                         "Redirects are not followed automatically; validate the destination separately"
                     )
-                response.raise_for_status()
+                try:
+                    response.raise_for_status()
+                except httpx.HTTPError as exc:
+                    raise sanitized_provider_error(self.name, exc) from None
                 content_length = response.headers.get("content-length")
                 if content_length and content_length.isdigit() and int(content_length) > self.max_bytes:
                     raise ValueError("Response exceeds configured byte limit")
                 chunks = bytearray()
-                async for chunk in response.aiter_bytes():
-                    chunks.extend(chunk)
-                    if len(chunks) > self.max_bytes:
-                        raise ValueError("Response exceeds configured byte limit")
+                try:
+                    async for chunk in response.aiter_bytes():
+                        chunks.extend(chunk)
+                        if len(chunks) > self.max_bytes:
+                            raise ValueError("Response exceeds configured byte limit")
+                except httpx.HTTPError as exc:
+                    raise sanitized_provider_error(self.name, exc) from None
                 body = bytes(chunks)
                 content_type = response.headers.get("content-type", "")
                 response_status = response.status_code
