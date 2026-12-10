@@ -22,3 +22,41 @@ def test_scrape_result_preserves_urls_without_sensitive_query_values():
 
     assert result.requested_url == url
     assert result.final_url == url
+
+
+def test_scrape_result_redacts_nested_provider_metadata():
+    result = ScrapeResult(
+        requested_url="https://example.com/",
+        final_url="https://user:password@example.com/page?api_key=private",
+        provider="firecrawl",
+        metadata={
+            "sourceURL": "https://example.com/page?token=metadata-secret",
+            "api_key": "provider-secret",
+            "nested": [{"authorization": "Bearer nested-secret"}],
+            "message": "request failed with token=inline-secret",
+        },
+        warnings=["Provider returned Authorization: Bearer warning-secret"],
+        text="Page content is preserved, including token=page-content",
+    )
+
+    assert "password@" not in result.final_url
+    assert "private" not in result.final_url
+    assert result.metadata["api_key"] == "[REDACTED]"
+    assert "metadata-secret" not in result.metadata["sourceURL"]
+    assert result.metadata["nested"][0]["authorization"] == "[REDACTED]"
+    assert "inline-secret" not in result.metadata["message"]
+    assert "warning-secret" not in result.warnings[0]
+    assert result.text == "Page content is preserved, including token=page-content"
+
+
+def test_provider_error_redaction_removes_inline_secrets_and_bearer_tokens():
+    from firestorm.redaction import sanitized_provider_error
+
+    error = sanitized_provider_error(
+        "firecrawl",
+        ValueError("request failed: api_key=secret-value Authorization: Bearer abc.def.ghi"),
+    )
+
+    assert "secret-value" not in str(error)
+    assert "abc.def.ghi" not in str(error)
+    assert "[REDACTED]" in str(error)
