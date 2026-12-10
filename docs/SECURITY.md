@@ -9,6 +9,9 @@ FIRESTORM is intended for public information and systems where the operator has 
 - HTTPX resolves all DNS answers, rejects any non-public answer, and connects directly to a selected validated IP while preserving the original HTTP Host and TLS SNI names.
 - HTTPX disables environment proxies and does not automatically follow redirects.
 - HTTPX enforces its configured timeout and response-size limit while streaming the response.
+- Scrapling applies its configured request timeout, disables redirects/retries, and checks the body limit after download.
+- Firecrawl configures the SDK request timeout, disables SDK retries, and checks the returned Markdown byte limit after the remote response is received.
+- Apify configures supported SDK request timeout settings, disables SDK retries, bounds the Actor run, and checks the returned dataset item byte limit after receipt.
 - No cookies, browser profiles, or user credentials are imported.
 - Scraped text is untrusted data.
 
