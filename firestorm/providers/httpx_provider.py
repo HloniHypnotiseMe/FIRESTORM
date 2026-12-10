@@ -39,7 +39,7 @@ def resolve_public_addresses(url: str) -> tuple[str, str, int, list[str]]:
             address = ipaddress.ip_address(answer[4][0].split("%")[0])
         except ValueError as exc:
             raise ValueError("DNS returned an invalid IP address") from exc
-        if not address.is_global:
+        if not address.is_global or address.is_multicast:
             raise ValueError("Non-public IP destinations are not allowed")
         value = str(address)
         if value not in addresses:
