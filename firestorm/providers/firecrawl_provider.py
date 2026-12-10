@@ -52,7 +52,7 @@ class FirecrawlProvider(Provider):
                 result = await asyncio.to_thread(
                     scrape_url, url, params={"formats": ["markdown"]}
                 )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - SDK exception classes vary by provider/version.
             raise sanitized_provider_error(self.name, exc) from None
 
         data = (
