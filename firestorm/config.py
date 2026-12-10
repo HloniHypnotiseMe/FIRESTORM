@@ -1,6 +1,6 @@
 """Environment-backed configuration."""
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from dotenv import load_dotenv
 
@@ -11,8 +11,8 @@ class Settings:
     enable_scrapling: bool = False
     enable_firecrawl: bool = False
     enable_apify: bool = False
-    firecrawl_api_key: str | None = None
-    apify_api_token: str | None = None
+    firecrawl_api_key: str | None = field(default=None, repr=False)
+    apify_api_token: str | None = field(default=None, repr=False)
     timeout_seconds: float = 20.0
     max_response_bytes: int = 2_000_000
     max_url_length: int = 2048
@@ -53,3 +53,4 @@ class Settings:
             ),
             user_agent=os.getenv("FIRESTORM_USER_AGENT", "FIRESTORM/0.1"),
         )
+    
