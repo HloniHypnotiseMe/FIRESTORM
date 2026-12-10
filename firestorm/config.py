@@ -18,11 +18,17 @@ class Settings:
     max_url_length: int = 2048
     requests_per_minute_per_host: int = 30
     max_concurrent_per_host: int = 2
+    max_retries: int = 2
+    retry_backoff_seconds: float = 0.5
     user_agent: str = "FIRESTORM/0.1"
 
     def __post_init__(self):
         if self.timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be greater than zero")
+        if self.max_retries < 0:
+            raise ValueError("max_retries cannot be negative")
+        if self.retry_backoff_seconds <= 0:
+            raise ValueError("retry_backoff_seconds must be greater than zero")
         for name in (
             "max_response_bytes",
             "max_url_length",
@@ -51,6 +57,9 @@ class Settings:
             max_concurrent_per_host=int(
                 os.getenv("FIRESTORM_MAX_CONCURRENT_PER_HOST", "2")
             ),
+            max_retries=int(os.getenv("FIRESTORM_MAX_RETRIES", "2")),
+            retry_backoff_seconds=float(
+                os.getenv("FIRESTORM_RETRY_BACKOFF_SECONDS", "0.5")
+            ),
             user_agent=os.getenv("FIRESTORM_USER_AGENT", "FIRESTORM/0.1"),
         )
-    
