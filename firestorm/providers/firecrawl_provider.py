@@ -35,10 +35,29 @@ class FirecrawlProvider(Provider):
             timeout=self.timeout,
             max_retries=0,
         )
-        result = await asyncio.to_thread(
-            app.scrape_url, url, params={"formats": ["markdown"]}
+        if callable(getattr(app, "scrape", None)):
+            result = await asyncio.to_thread(
+                app.scrape, url, formats=["markdown"]
+            )
+        else:
+            legacy_client = getattr(app, "v1", app)
+            scrape_url = getattr(legacy_client, "scrape_url", None)
+            if not callable(scrape_url):
+                raise RuntimeError(
+                    "Installed Firecrawl SDK exposes neither scrape() nor "
+                    "v1.scrape_url()"
+                )
+            result = await asyncio.to_thread(
+                scrape_url, url, params={"formats": ["markdown"]}
+            )
+
+        data = (
+            result
+            if isinstance(result, dict)
+            else result.model_dump()
+            if callable(getattr(result, "model_dump", None))
+            else vars(result)
         )
-        data = result if isinstance(result, dict) else result.model_dump()
         markdown = data.get("markdown", "") or ""
         response_bytes = len(markdown.encode("utf-8"))
         if response_bytes > self.max_bytes:
