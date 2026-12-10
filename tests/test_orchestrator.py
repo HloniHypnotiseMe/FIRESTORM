@@ -2,7 +2,7 @@ import pytest
 
 from firestorm.models import ScrapeResult
 from firestorm.orchestrator import Orchestrator
-from firestorm.reliability import RetryPolicy, RetryableProviderError
+from firestorm.reliability import RetryableProviderError, RetryPolicy
 
 
 class FakeProvider:
