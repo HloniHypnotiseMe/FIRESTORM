@@ -47,8 +47,9 @@ def test_rejects_empty_dns_answers(monkeypatch):
         resolve_public_addresses("https://example.com")
 
 
-def test_pinned_request_uses_ip_but_preserves_host_and_tls_sni():
-    with httpx.AsyncClient(trust_env=False) as client:
+@pytest.mark.asyncio
+async def test_pinned_request_uses_ip_but_preserves_host_and_tls_sni():
+    async with httpx.AsyncClient(trust_env=False) as client:
         request = build_pinned_request(
             client, "https://example.com:8443/path?q=1",
             "93.184.216.34", "FIRESTORM-test",
@@ -60,8 +61,9 @@ def test_pinned_request_uses_ip_but_preserves_host_and_tls_sni():
     assert request.extensions["sni_hostname"] == b"example.com"
 
 
-def test_pinned_ip_literal_does_not_override_sni():
-    with httpx.AsyncClient(trust_env=False) as client:
+@pytest.mark.asyncio
+async def test_pinned_ip_literal_does_not_override_sni():
+    async with httpx.AsyncClient(trust_env=False) as client:
         request = build_pinned_request(
             client, "https://8.8.8.8/", "8.8.8.8", "FIRESTORM-test"
         )
