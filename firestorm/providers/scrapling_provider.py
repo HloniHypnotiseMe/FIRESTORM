@@ -8,6 +8,7 @@ import asyncio
 
 from firestorm.models import ScrapeResult
 from firestorm.providers.base import Provider
+from firestorm.redaction import sanitized_provider_error
 
 
 class ScraplingProvider(Provider):
@@ -29,13 +30,17 @@ class ScraplingProvider(Provider):
 
         # Fetcher.get is synchronous. Its timeout is enforced by Scrapling/curl_cffi;
         # redirects are disabled so each destination must be independently validated.
-        page = await asyncio.to_thread(
-            Fetcher.get,
-            url,
-            timeout=self.timeout,
-            follow_redirects=False,
-            retries=0,
-        )
+        try:
+            page = await asyncio.to_thread(
+                Fetcher.get,
+                url,
+                timeout=self.timeout,
+                follow_redirects=False,
+                retries=0,
+            )
+        except Exception as exc:
+            raise sanitized_provider_error(self.name, exc) from None
+
         body = getattr(page, "body", b"")
         if isinstance(body, str):
             body = body.encode("utf-8")
