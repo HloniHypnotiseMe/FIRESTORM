@@ -52,19 +52,18 @@ def validate_public_http_url(url: str) -> None:
 
 
 def build_pinned_request(
-    client: httpx.AsyncClient, url: str, address: str
+    client: httpx.AsyncClient, url: str, address: str, user_agent: str
 ) -> httpx.Request:
-    """Build a request to the pinned IP while retaining HTTP Host and TLS SNI."""
+    """Build a request to a pinned IP while retaining HTTP Host and TLS SNI."""
     parsed = urlparse(url)
-    scheme, host, port, _ = resolve_public_addresses(url)
-    original = httpx.URL(url)
-    pinned_url = original.copy_with(host=address.encode("ascii"))
-    default_port = 443 if scheme == "https" else 80
+    host = parsed.hostname.lower().rstrip(".")
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    default_port = 443 if parsed.scheme == "https" else 80
     authority_host = f"[{host}]" if ":" in host else host
     authority = authority_host if port == default_port else f"{authority_host}:{port}"
     headers = {
         "Host": authority,
-        "User-Agent": "FIRESTORM/0.1",
+        "User-Agent": user_agent,
         "Accept": "text/html,application/xhtml+xml",
     }
     extensions = {}
@@ -73,9 +72,11 @@ def build_pinned_request(
     except ValueError:
         extensions["sni_hostname"] = host.encode("idna")
     return client.build_request(
-        "GET", pinned_url, headers=headers, extensions=extensions
+        "GET",
+        httpx.URL(url).copy_with(host=address.encode("ascii")),
+        headers=headers,
+        extensions=extensions,
     )
-
 
 class HttpxProvider(Provider):
     name = "httpx"
@@ -89,20 +90,7 @@ class HttpxProvider(Provider):
         self.user_agent = user_agent
 
     async def scrape(self, url: str) -> ScrapeResult:
-        scheme, host, port, addresses = resolve_public_addresses(url)
-        default_port = 443 if scheme == "https" else 80
-        authority_host = f"[{host}]" if ":" in host else host
-        authority = authority_host if port == default_port else f"{authority_host}:{port}"
-        headers = {
-            "Host": authority,
-            "User-Agent": self.user_agent,
-            "Accept": "text/html,application/xhtml+xml",
-        }
-        extensions = {}
-        try:
-            ipaddress.ip_address(host)
-        except ValueError:
-            extensions["sni_hostname"] = host.encode("idna")
+        _, _, _, addresses = resolve_public_addresses(url)
 
         # Disable environment proxies: a proxy would resolve/connect independently,
         # defeating the direct pinned-IP guarantee.
@@ -111,14 +99,9 @@ class HttpxProvider(Provider):
             follow_redirects=False,
             trust_env=False,
         ) as client:
-            request = client.build_request(
-                "GET",
-                httpx.URL(url).copy_with(host=addresses[0].encode("ascii")),
-                headers=headers,
-                extensions=extensions,
-            )
-            async with client.stream(request.method, request.url, headers=request.headers,
-                                     extensions=request.extensions) as response:
+            request = build_pinned_request(client, url, addresses[0], self.user_agent)
+            response = await client.send(request, stream=True)
+            async with response:
                 if response.is_redirect:
                     raise ValueError(
                         "Redirects are not followed automatically; validate the destination separately"
