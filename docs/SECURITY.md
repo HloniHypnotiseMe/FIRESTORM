@@ -5,7 +5,10 @@ FIRESTORM is intended for public information and systems where the operator has 
 ## Current safeguards
 - HTTP and HTTPS only.
 - Rejects embedded URL credentials, localhost, reserved internal hostnames, and non-global IP addresses.
+- Rejects target URLs longer than the configured character limit (default 2,048).
 - Resolves hostnames during shared preflight and rejects DNS answers containing any non-public address.
+- Applies an in-process rolling request budget per hostname (default 30 requests per 60 seconds).
+- Limits concurrent requests per hostname within one process (default 2).
 - HTTPX resolves all DNS answers, rejects any non-public answer, and connects directly to a selected validated IP while preserving the original HTTP Host and TLS SNI names.
 - HTTPX disables environment proxies and does not automatically follow redirects.
 - HTTPX enforces its configured timeout and response-size limit while streaming the response.
@@ -20,6 +23,8 @@ FIRESTORM is intended for public information and systems where the operator has 
 The HTTPX adapter now pins its direct connection to a validated public IP, preventing a second DNS resolution from changing the destination between validation and connection. It preserves the original hostname for HTTP Host and TLS SNI, disables environment proxies, and rejects redirects rather than following unchecked destinations.
 
 Connection-level DNS pinning applies only to direct HTTPX requests. Remote providers such as Firecrawl and Apify resolve targets independently and may follow redirects outside FIRESTORM's control. Shared orchestration DNS preflight does not constrain those provider-side network connections. Scrapling redirects are disabled, but its response-size check occurs after download. Firecrawl and Apify response-size checks also occur after their remote services have returned the result; these checks limit accepted output, not peak transport memory or remote processing.
+
+The request budget and concurrency limiter are process-local. They reset when a process restarts and are not shared across workers or machines. Deployments with multiple workers must enforce customer, account, and global budgets at a shared API gateway or distributed limiter. These controls are not a substitute for upstream domain rate limits or robots.txt compliance.
 
 Do not expose FIRESTORM as a complete security boundary for arbitrary untrusted URLs. Enforce outbound network egress restrictions at the worker/container/network layer. For remote providers, use strict destination allowlists or provider-side controls that prevent access to private, loopback, link-local, and metadata networks. If redirect support is added in future, every hop must be resolved, validated, and pinned before it is requested.
 
