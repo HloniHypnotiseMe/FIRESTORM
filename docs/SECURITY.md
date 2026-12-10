@@ -4,17 +4,18 @@ FIRESTORM is intended for public information and systems where the operator has 
 
 ## Current safeguards
 - HTTP and HTTPS only.
-- Rejects localhost and non-global IP addresses during preflight.
+- Rejects embedded URL credentials, localhost, reserved internal hostnames, and non-global IP addresses.
+- Resolves hostnames during shared preflight and rejects DNS answers containing any non-public address.
 - HTTPX does not automatically follow redirects.
-- Configurable timeout and response-size limit.
+- Configurable HTTPX timeout and response-size limit.
 - No cookies, browser profiles, or user credentials are imported.
 - Scraped text is untrusted data.
 
-## Important limitation
+## Important production limitation
 
-The HTTPX provider currently performs DNS validation before the HTTP request but does not pin the validated address to the actual socket connection. This leaves a DNS-rebinding/time-of-check/time-of-use gap. Do not expose this provider as a security boundary or use it against untrusted arbitrary URLs in production until connection-level address pinning and redirect revalidation are implemented and tested.
+DNS preflight is not connection-level DNS pinning. A hostname can change its DNS answer after validation (DNS rebinding/time-of-check/time-of-use), and remote providers such as Firecrawl and Apify resolve the target independently. Provider-managed redirects may also reach destinations that were not checked by FIRESTORM.
 
-Provider-specific adapters may have different network behavior. Apply equivalent URL, redirect, scope, timeout, size, and rate controls before production use.
+Do not expose FIRESTORM as a security boundary for arbitrary untrusted URLs. Before production use, enforce outbound network egress restrictions at the worker/container/network layer, pin and verify addresses for direct HTTP connections, and validate every redirect hop. For remote providers, use a strict destination allowlist or provider-side controls that prevent access to private and link-local networks.
 
 ## Secrets
 
