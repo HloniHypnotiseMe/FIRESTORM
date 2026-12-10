@@ -1,8 +1,11 @@
 """Provider-neutral orchestration."""
+import asyncio
+
 from agents.policy_agent import validate_target
 from firestorm.config import Settings
 from firestorm.limits import HostRequestLimiter
 from firestorm.registry import build_registry
+from firestorm.reliability import RetryPolicy, RetryableProviderError
 
 
 class Orchestrator:
@@ -11,10 +14,12 @@ class Orchestrator:
         providers: dict,
         limiter: HostRequestLimiter | None = None,
         max_url_length: int = 2048,
+        retry_policy: RetryPolicy | None = None,
     ):
         self.providers = providers
         self.limiter = limiter or HostRequestLimiter()
         self.max_url_length = max_url_length
+        self.retry_policy = retry_policy or RetryPolicy(max_retries=0)
 
     @classmethod
     def from_settings(cls, settings: Settings):
@@ -25,6 +30,10 @@ class Orchestrator:
                 max_concurrent_per_host=settings.max_concurrent_per_host,
             ),
             max_url_length=settings.max_url_length,
+            retry_policy=RetryPolicy(
+                max_retries=settings.max_retries,
+                backoff_seconds=settings.retry_backoff_seconds,
+            ),
         )
 
     def available_providers(self) -> list[str]:
@@ -41,5 +50,21 @@ class Orchestrator:
             raise ValueError(
                 f"Provider '{chosen}' is not enabled. Available: {', '.join(self.available_providers())}"
             )
-        async with self.limiter.limit(url):
-            return await self.providers[chosen].scrape(url)
+
+        for attempt in range(self.retry_policy.max_retries + 1):
+            try:
+                # Each attempt consumes its own host request budget. Backoff happens
+                # outside the limiter so a sleeping retry does not occupy a slot.
+                async with self.limiter.limit(url):
+                    result = await self.providers[chosen].scrape(url)
+                if attempt:
+                    result.warnings.append(
+                        f"Request succeeded after {attempt} transient retry attempt(s)."
+                    )
+                return result
+            except RetryableProviderError:
+                if attempt >= self.retry_policy.max_retries:
+                    raise
+                await asyncio.sleep(self.retry_policy.delay(attempt))
+
+        raise RuntimeError("Retry policy exhausted without a provider result")
