@@ -20,13 +20,14 @@ FIRESTORM coordinates compliant public-web collection through interchangeable pr
 - JSON output CLI.
 - Shared URL/DNS preflight, HTTPX connection pinning, and redirect rejection.
 - Configurable URL length bounds, per-host rolling request budgets, and per-host concurrency caps (in-process).
-- Unit tests for provider routing and target-policy checks; live provider integration tests remain pending.
+- Bounded exponential retries for explicitly transient HTTPX failures; retries are individually rate-budgeted.
+- Unit tests for provider routing, retry behavior, and target-policy checks; live provider integration tests remain pending.
 
 ## Quick start
 
 ```bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate
+# Windows: .venv\\Scripts\\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -e ".[dev]"
 firestorm providers
@@ -37,9 +38,11 @@ firestorm scrape https://example.com
 
 Copy `.env.example` to `.env` and add only the provider keys you intend to use. Never commit secrets.
 
+Retry defaults: two retries after the initial HTTPX attempt, with a 0.5-second exponential backoff base. Configure using `FIRESTORM_MAX_RETRIES` and `FIRESTORM_RETRY_BACKOFF_SECONDS`. Remote SDK retries remain disabled pending idempotency and billing review.
+
 ## Status
 
-The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Authentication, per-customer authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, persistence, and production deployment remain follow-up gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
+The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Stage 2 retry handling has started; durable queues, job tracking, provider health/failover, and load testing remain open. Authentication, per-customer authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, persistence, and production deployment remain follow-up gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
