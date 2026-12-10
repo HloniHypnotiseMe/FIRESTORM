@@ -8,6 +8,7 @@ from firestorm.providers.httpx_provider import (
     build_pinned_request,
     resolve_public_addresses,
 )
+from firestorm.reliability import RetryableProviderError
 
 
 class _AsyncBody(httpx.AsyncByteStream):
@@ -84,7 +85,6 @@ async def test_pinned_ip_literal_does_not_override_sni():
     assert "sni_hostname" not in request.extensions
 
 
-
 class _ResponseTransport(httpx.AsyncBaseTransport):
     def __init__(self, status_code, headers=None, body=b""):
         self.status_code = status_code
@@ -105,19 +105,21 @@ class _ResponseTransport(httpx.AsyncBaseTransport):
         return None
 
 
-@pytest.mark.asyncio
-async def test_httpx_rejects_redirect_without_following_destination(monkeypatch):
-    monkeypatch.setattr(
-        "firestorm.providers.httpx_provider.socket.getaddrinfo", _public_dns
-    )
-    transport = _ResponseTransport(
-        302, {"location": "http://127.0.0.1/admin"}
-    )
+def _install_transport(monkeypatch, transport):
     real_async_client = httpx.AsyncClient
     monkeypatch.setattr(
         "firestorm.providers.httpx_provider.httpx.AsyncClient",
         lambda **kwargs: real_async_client(transport=transport, **kwargs),
     )
+    monkeypatch.setattr(
+        "firestorm.providers.httpx_provider.socket.getaddrinfo", _public_dns
+    )
+
+
+@pytest.mark.asyncio
+async def test_httpx_rejects_redirect_without_following_destination(monkeypatch):
+    transport = _ResponseTransport(302, {"location": "http://127.0.0.1/admin"})
+    _install_transport(monkeypatch, transport)
     provider = HttpxProvider()
 
     with pytest.raises(ValueError, match="Redirects are not followed"):
@@ -128,20 +130,36 @@ async def test_httpx_rejects_redirect_without_following_destination(monkeypatch)
 
 @pytest.mark.asyncio
 async def test_httpx_rejects_oversized_response_from_content_length(monkeypatch):
-    monkeypatch.setattr(
-        "firestorm.providers.httpx_provider.socket.getaddrinfo", _public_dns
-    )
-    transport = _ResponseTransport(
-        200, {"content-length": "32"}, b"x" * 32
-    )
-    real_async_client = httpx.AsyncClient
-    monkeypatch.setattr(
-        "firestorm.providers.httpx_provider.httpx.AsyncClient",
-        lambda **kwargs: real_async_client(transport=transport, **kwargs),
-    )
+    transport = _ResponseTransport(200, {"content-length": "32"}, b"x" * 32)
+    _install_transport(monkeypatch, transport)
     provider = HttpxProvider(max_bytes=16)
 
     with pytest.raises(ValueError, match="byte limit"):
         await provider.scrape("https://example.com/large")
+
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status_code", [408, 425, 429, 500, 502, 503, 504])
+async def test_httpx_classifies_transient_http_status_for_retry(monkeypatch, status_code):
+    transport = _ResponseTransport(status_code)
+    _install_transport(monkeypatch, transport)
+    provider = HttpxProvider()
+
+    with pytest.raises(RetryableProviderError, match=f"status {status_code}"):
+        await provider.scrape("https://example.com/transient")
+
+    assert len(transport.requests) == 1
+
+
+@pytest.mark.asyncio
+async def test_httpx_does_not_classify_not_found_as_retryable(monkeypatch):
+    transport = _ResponseTransport(404)
+    _install_transport(monkeypatch, transport)
+    provider = HttpxProvider()
+
+    with pytest.raises(RuntimeError, match="httpx request failed"):
+        await provider.scrape("https://example.com/missing")
 
     assert len(transport.requests) == 1
