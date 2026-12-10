@@ -9,20 +9,23 @@
 - [x] Normalized evidence record
 - [x] Mocked unit tests and CI workflow
 
-## Next engineering gates
-- [ ] Run CI and fix platform-specific failures
-- [ ] Validate Scrapling adapter against a pinned supported version
-- [ ] Validate Firecrawl SDK response shape with a test account
-- [ ] Validate Apify Actor input/output against current Actor schema
-- [ ] Implement connection-level DNS pinning and redirect destination revalidation
-- [ ] Add robots.txt policy, per-host delay, request budgets, and concurrency caps
-- [ ] Add canonical URL normalization and deduplication
-- [ ] Add sitemap discovery and resumable bounded crawl queue
-- [ ] Add durable evidence store (SQLite first) and provenance queries
-- [ ] Add structured extraction schemas and validation
-- [ ] Add provider health, cost, and quota telemetry
-- [ ] Add isolated browser-worker interface only for authorized workflows
-- [ ] Add integration tests, load tests, deployment and backup runbooks
+## Stage 1 — security and safeguards
+- [x] Shared URL and DNS preflight validation
+- [x] HTTPX connection-level DNS pinning and redirect rejection
+- [x] Provider timeout and retry configuration
+- [x] URL length bounds
+- [x] Per-host in-process request budgets and concurrency caps
+- [ ] Authentication and per-customer authorization
+- [ ] Secrets handling and redaction review
+- [ ] Provider-specific SSRF and outbound egress controls at deployment boundary
+- [ ] Security regression suite and abuse tests
+
+## Remaining stages
+- [ ] Stage 2: retry policies, queues, job tracking/cancellation, provider health/failover, load tests
+- [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention
+- [ ] Stage 4: structured extraction, deduplication, normalization, provenance and freshness
+- [ ] Stage 5: multi-tenancy, API credentials, customer quotas, metering, billing and dashboards
+- [ ] Stage 6: CI/CD, observability, alerts, backups, disaster recovery, SLOs and launch runbooks
 
 ## Release rule
 
