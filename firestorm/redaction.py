@@ -9,11 +9,12 @@ SENSITIVE_KEYS = {
     "refresh_token", "secret", "session", "sig", "signature", "token",
 }
 _SENSITIVE_ASSIGNMENT = re.compile(
-    r"(?i)(\b(?:access[_-]?token|api[_-]?key|apikey|authorization|client[_-]?secret|"
-    r"cookie|password|passwd|refresh[_-]?token|secret|session|signature|token)\b"
+    r"(?i)(\b(?:access[_-]?token|api[_-]?key|apikey|auth|authorization|client[_-]?secret|"
+    r"cookie|key|password|passwd|refresh[_-]?token|secret|session|sig|signature|token)\b"
     r"\s*[:=]\s*)([\"']?)([^\s,;&\"']+)"
 )
 _BEARER = re.compile(r"(?i)\b(Bearer\s+)[A-Za-z0-9._~+/-]+=*")
+_URL = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
 
 def redact_url_secrets(url: str) -> str:
@@ -40,13 +41,8 @@ def redact_url_secrets(url: str) -> str:
 
 
 def redact_sensitive_text(value: str) -> str:
-    """Redact common inline credential assignments and bearer tokens."""
-    try:
-        parts = urlsplit(value)
-    except ValueError:
-        parts = None
-    if parts is not None and parts.scheme in {"http", "https"} and parts.netloc:
-        value = redact_url_secrets(value)
+    """Redact URLs, common inline credential assignments, and bearer tokens."""
+    value = _URL.sub(lambda match: redact_url_secrets(match.group(0)), value)
     value = _BEARER.sub(r"\1[REDACTED]", value)
     return _SENSITIVE_ASSIGNMENT.sub(r"\1\2[REDACTED]", value)
 
