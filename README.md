@@ -18,6 +18,8 @@ FIRESTORM coordinates compliant public-web collection through interchangeable pr
 - Deterministic provider selection and explicit provider override.
 - Structured result model with URL, title, text, metadata, provider, timestamp, and warnings.
 - JSON output CLI.
+- Shared URL/DNS preflight, HTTPX connection pinning, and redirect rejection.
+- Configurable URL length bounds, per-host rolling request budgets, and per-host concurrency caps (in-process).
 - Unit tests for provider routing and target-policy checks; live provider integration tests remain pending.
 
 ## Quick start
@@ -37,7 +39,7 @@ Copy `.env.example` to `.env` and add only the provider keys you intend to use. 
 
 ## Status
 
-This is the first standalone foundation release. Live provider checks, DNS connection pinning, distributed execution, persistence, and production deployment remain explicit follow-up gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
+The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Authentication, per-customer authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, persistence, and production deployment remain follow-up gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
