@@ -38,7 +38,7 @@ class ScraplingProvider(Provider):
                 follow_redirects=False,
                 retries=0,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - SDK exception classes vary by provider/version.
             raise sanitized_provider_error(self.name, exc) from None
 
         body = getattr(page, "body", b"")
