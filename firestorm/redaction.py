@@ -19,8 +19,9 @@ _URL = re.compile(r"https?://[^\s<>\"']+", re.IGNORECASE)
 
 
 def _normalized_key(key: object) -> str:
-    value = re.sub(r"(?<!^)(?=[A-Z])", "_", str(key)).lower()
-    return value.replace("-", "_")
+    value = re.sub(r"([a-z0-9])([A-Z])", r"\\1_\\2", str(key))
+    value = re.sub(r"[-\\s]+", "_", value.lower())
+    return re.sub(r"_+", "_", value).strip("_")
 
 
 def redact_url_secrets(url: str) -> str:
