@@ -32,6 +32,8 @@ Redaction is defense-in-depth for common credential patterns, not a guarantee th
 
 Do not expose FIRESTORM as a complete security boundary for arbitrary untrusted URLs. Enforce outbound network egress restrictions at the worker/container/network layer. For remote providers, use strict destination allowlists or provider-side controls that prevent access to private, loopback, link-local, and metadata networks. If redirect support is added in future, every hop must be resolved, validated, and pinned before it is requested.
 
+The production deployment requirements, network boundaries, remote-provider caveats, future API authentication gate, and deployment acceptance tests are maintained in [DEPLOYMENT_SECURITY.md](DEPLOYMENT_SECURITY.md). These controls are not active until implemented and verified on the actual host.
+
 ## Secrets
 
 Use environment variables or a secrets manager. Keep .env out of version control. Rotate any credential accidentally committed or exposed.
