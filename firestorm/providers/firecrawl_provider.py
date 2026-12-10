@@ -65,7 +65,9 @@ class FirecrawlProvider(Provider):
             text=markdown,
             metadata={**metadata, "response_bytes": response_bytes},
             warnings=[
-                "Firecrawl request timeout and retries are configured; the output "
-                "byte limit is checked after the remote response has been received."
+                (
+                    "Firecrawl request timeout and retries are configured; the output "
+                    "byte limit is checked after the remote response has been received."
+                )
             ],
         )
