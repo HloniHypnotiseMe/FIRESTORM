@@ -16,8 +16,8 @@
 - [x] URL length bounds
 - [x] Per-host in-process request budgets and concurrency caps
 - [ ] Authentication and per-customer authorization (not applicable to the current local CLI; required before exposing a network service)
-- [x] Exclude provider credentials from Settings representations and redact common secret query values in normalized URL fields
-- [ ] Full logging, SDK exception, and provider metadata redaction review
+- [x] Exclude provider credentials from Settings representations; redact common secrets in normalized URLs, nested metadata, warnings, and wrapped provider errors
+- [x] Review current logging surface (no application logging calls); document safe logging requirements before logging is introduced
 - [ ] Provider-specific SSRF and outbound egress controls at deployment boundary
 - [ ] Security regression suite and abuse tests
 
