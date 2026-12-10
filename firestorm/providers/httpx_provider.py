@@ -1,4 +1,4 @@
-"""Conservative HTTPX provider for ordinary public pages."""
+"""HTTPX provider with connection-level public-IP pinning."""
 import ipaddress
 import socket
 from urllib.parse import urlparse
@@ -10,21 +10,71 @@ from firestorm.models import ScrapeResult
 from firestorm.providers.base import Provider
 
 
-def validate_public_http_url(url: str) -> None:
+def resolve_public_addresses(url: str) -> tuple[str, str, int, list[str]]:
+    """Resolve once, reject mixed/private answers, and return validated IPs."""
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         raise ValueError("Only absolute HTTP(S) URLs are supported")
-    host = parsed.hostname.lower()
-    if host == "localhost" or host.endswith((".localhost", ".local")):
+    if parsed.username is not None or parsed.password is not None:
+        raise ValueError("Embedded URL credentials are not allowed")
+    try:
+        port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    except ValueError as exc:
+        raise ValueError("URL contains an invalid port") from exc
+
+    host = parsed.hostname.rstrip(".").lower()
+    if host == "localhost" or host.endswith((".localhost", ".local", ".internal", ".test")):
         raise ValueError("Local network destinations are not allowed")
     try:
-        addresses = socket.getaddrinfo(host, parsed.port or (443 if parsed.scheme == "https" else 80))
+        answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     except socket.gaierror as exc:
         raise ValueError(f"Host could not be resolved: {host}") from exc
-    for item in addresses:
-        ip = ipaddress.ip_address(item[4][0].split("%")[0])
-        if not ip.is_global:
+    if not answers:
+        raise ValueError(f"Host returned no addresses: {host}")
+
+    addresses = []
+    for answer in answers:
+        try:
+            address = ipaddress.ip_address(answer[4][0].split("%")[0])
+        except ValueError as exc:
+            raise ValueError("DNS returned an invalid IP address") from exc
+        if not address.is_global:
             raise ValueError("Non-public IP destinations are not allowed")
+        value = str(address)
+        if value not in addresses:
+            addresses.append(value)
+    return parsed.scheme, host, port, addresses
+
+
+def validate_public_http_url(url: str) -> None:
+    """Compatibility wrapper used by callers that only need preflight validation."""
+    resolve_public_addresses(url)
+
+
+def build_pinned_request(
+    client: httpx.AsyncClient, url: str, address: str
+) -> httpx.Request:
+    """Build a request to the pinned IP while retaining HTTP Host and TLS SNI."""
+    parsed = urlparse(url)
+    scheme, host, port, _ = resolve_public_addresses(url)
+    original = httpx.URL(url)
+    pinned_url = original.copy_with(host=address.encode("ascii"))
+    default_port = 443 if scheme == "https" else 80
+    authority_host = f"[{host}]" if ":" in host else host
+    authority = authority_host if port == default_port else f"{authority_host}:{port}"
+    headers = {
+        "Host": authority,
+        "User-Agent": "FIRESTORM/0.1",
+        "Accept": "text/html,application/xhtml+xml",
+    }
+    extensions = {}
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        extensions["sni_hostname"] = host.encode("idna")
+    return client.build_request(
+        "GET", pinned_url, headers=headers, extensions=extensions
+    )
 
 
 class HttpxProvider(Provider):
@@ -39,31 +89,66 @@ class HttpxProvider(Provider):
         self.user_agent = user_agent
 
     async def scrape(self, url: str) -> ScrapeResult:
-        validate_public_http_url(url)
-        headers = {"User-Agent": self.user_agent, "Accept": "text/html,application/xhtml+xml"}
+        scheme, host, port, addresses = resolve_public_addresses(url)
+        default_port = 443 if scheme == "https" else 80
+        authority_host = f"[{host}]" if ":" in host else host
+        authority = authority_host if port == default_port else f"{authority_host}:{port}"
+        headers = {
+            "Host": authority,
+            "User-Agent": self.user_agent,
+            "Accept": "text/html,application/xhtml+xml",
+        }
+        extensions = {}
+        try:
+            ipaddress.ip_address(host)
+        except ValueError:
+            extensions["sni_hostname"] = host.encode("idna")
+
+        # Disable environment proxies: a proxy would resolve/connect independently,
+        # defeating the direct pinned-IP guarantee.
         async with httpx.AsyncClient(
-            timeout=self.timeout, follow_redirects=False, headers=headers
+            timeout=self.timeout,
+            follow_redirects=False,
+            trust_env=False,
         ) as client:
-            response = await client.get(url)
-            if response.is_redirect:
-                raise ValueError(
-                    "Redirects are not followed automatically; validate the destination separately"
-                )
-            if len(response.content) > self.max_bytes:
-                raise ValueError("Response exceeds configured byte limit")
-            response.raise_for_status()
-        content_type = response.headers.get("content-type", "")
+            request = client.build_request(
+                "GET",
+                httpx.URL(url).copy_with(host=addresses[0].encode("ascii")),
+                headers=headers,
+                extensions=extensions,
+            )
+            async with client.stream(request.method, request.url, headers=request.headers,
+                                     extensions=request.extensions) as response:
+                if response.is_redirect:
+                    raise ValueError(
+                        "Redirects are not followed automatically; validate the destination separately"
+                    )
+                response.raise_for_status()
+                content_length = response.headers.get("content-length")
+                if content_length and content_length.isdigit() and int(content_length) > self.max_bytes:
+                    raise ValueError("Response exceeds configured byte limit")
+                chunks = bytearray()
+                async for chunk in response.aiter_bytes():
+                    chunks.extend(chunk)
+                    if len(chunks) > self.max_bytes:
+                        raise ValueError("Response exceeds configured byte limit")
+                body = bytes(chunks)
+                content_type = response.headers.get("content-type", "")
+                response_status = response.status_code
+                response_encoding = response.encoding or "utf-8"
+
+        decoded = body.decode(response_encoding, errors="replace")
         if "html" not in content_type.lower():
-            text = response.text[:self.max_bytes]
+            text = decoded
             title = None
         else:
-            soup = BeautifulSoup(response.text, "html.parser")
+            soup = BeautifulSoup(decoded, "html.parser")
             title = soup.title.get_text(" ", strip=True) if soup.title else None
             for node in soup(["script", "style", "noscript", "svg"]):
                 node.decompose()
             text = soup.get_text(" ", strip=True)
         return ScrapeResult(
-            requested_url=url, final_url=str(response.url), provider=self.name,
-            status_code=response.status_code, title=title, text=text,
-            metadata={"content_type": content_type},
+            requested_url=url, final_url=url, provider=self.name,
+            status_code=response_status, title=title, text=text,
+            metadata={"content_type": content_type, "pinned_ip": addresses[0]},
         )
