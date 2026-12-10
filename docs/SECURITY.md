@@ -15,7 +15,7 @@ FIRESTORM is intended for public information and systems where the operator has 
 - Scrapling applies its configured request timeout, disables redirects/retries, and checks the body limit after download.
 - Firecrawl configures the SDK request timeout, disables SDK retries, and checks the returned Markdown byte limit after the remote response is received.
 - Apify configures supported SDK request timeout settings, disables SDK retries, bounds the Actor run, and checks the returned dataset item byte limit after receipt.
-- Provider credentials are excluded from the default Settings representation; common secret-bearing query parameter values are redacted from normalized requested/final URL fields.
+- Provider credentials are excluded from the default Settings representation. Normalized requested/final URLs, nested provider metadata, and warning strings redact common secret-bearing fields, inline credential assignments, bearer tokens, and URL user-info/query credentials. Provider SDK/transport exceptions are converted to sanitized errors.
 - `.env` files are ignored by Git; credentials should be supplied through environment variables or a secrets manager.
 - No cookies, browser profiles, or user credentials are imported.
 - Scraped text is untrusted data.
@@ -28,7 +28,7 @@ Connection-level DNS pinning applies only to direct HTTPX requests. Remote provi
 
 The request budget and concurrency limiter are process-local. They reset when a process restarts and are not shared across workers or machines. Deployments with multiple workers must enforce customer, account, and global budgets at a shared API gateway or distributed limiter. These controls are not a substitute for upstream domain rate limits or robots.txt compliance.
 
-URL redaction covers the normalized `requested_url` and `final_url` fields only. It is not a general-purpose scrubber for scraped page text, arbitrary provider metadata, SDK exceptions, process memory, or external logs. A full logging/exception/metadata redaction review remains required before production exposure.
+Redaction is defense-in-depth for common credential patterns, not a guarantee that every secret format is detected. It applies to normalized URLs, nested metadata, warnings, and wrapped provider SDK/transport errors. Scraped page text is deliberately preserved as source content and is not scrubbed; operators must treat it as untrusted data. Credentials necessarily remain in process memory while requests execute. The current application has no application logging calls; if logging is introduced, it must log only sanitized, allowlisted fields and must never serialize Settings, request headers, raw SDK objects, or raw exceptions.
 
 Do not expose FIRESTORM as a complete security boundary for arbitrary untrusted URLs. Enforce outbound network egress restrictions at the worker/container/network layer. For remote providers, use strict destination allowlists or provider-side controls that prevent access to private, loopback, link-local, and metadata networks. If redirect support is added in future, every hop must be resolved, validated, and pinned before it is requested.
 
