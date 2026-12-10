@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-scrapling = ["scrapling>=0.2"]
+scrapling = ["scrapling[fetchers]>=0.2"]
 firecrawl = ["firecrawl-py>=1.0"]
 apify = ["apify-client>=1.7"]
 dev = ["pytest>=8,<9", "pytest-asyncio>=0.23,<2", "respx>=0.21,<1", "ruff>=0.5,<1"]
