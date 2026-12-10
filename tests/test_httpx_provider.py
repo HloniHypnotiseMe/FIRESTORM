@@ -2,7 +2,6 @@ import socket
 
 import httpx
 import pytest
-import respx
 
 from firestorm.providers.httpx_provider import (
     HttpxProvider,
@@ -85,26 +84,46 @@ async def test_pinned_ip_literal_does_not_override_sni():
     assert "sni_hostname" not in request.extensions
 
 
+
+class _ResponseTransport(httpx.AsyncBaseTransport):
+    def __init__(self, status_code, headers=None, body=b""):
+        self.status_code = status_code
+        self.headers = headers or {}
+        self.body = body
+        self.requests = []
+
+    async def handle_async_request(self, request):
+        self.requests.append(request)
+        return httpx.Response(
+            self.status_code,
+            headers=self.headers,
+            stream=_AsyncBody(self.body),
+            request=request,
+        )
+
+    async def aclose(self):
+        return None
+
+
 @pytest.mark.asyncio
 async def test_httpx_rejects_redirect_without_following_destination(monkeypatch):
     monkeypatch.setattr(
         "firestorm.providers.httpx_provider.socket.getaddrinfo", _public_dns
     )
-    with respx.mock(assert_all_called=True) as router:
-        route = router.get("https://93.184.216.34/private").mock(
-            return_value=httpx.Response(
-                302,
-                headers={"location": "http://127.0.0.1/admin"},
-                stream=_AsyncBody(),
-            )
-        )
-        provider = HttpxProvider()
+    transport = _ResponseTransport(
+        302, {"location": "http://127.0.0.1/admin"}
+    )
+    real_async_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "firestorm.providers.httpx_provider.httpx.AsyncClient",
+        lambda **kwargs: real_async_client(transport=transport, **kwargs),
+    )
+    provider = HttpxProvider()
 
-        with pytest.raises(ValueError, match="Redirects are not followed"):
-            await provider.scrape("https://example.com/private")
+    with pytest.raises(ValueError, match="Redirects are not followed"):
+        await provider.scrape("https://example.com/private")
 
-    assert route.called
-    assert len(router.calls) == 1
+    assert len(transport.requests) == 1
 
 
 @pytest.mark.asyncio
@@ -112,17 +131,17 @@ async def test_httpx_rejects_oversized_response_from_content_length(monkeypatch)
     monkeypatch.setattr(
         "firestorm.providers.httpx_provider.socket.getaddrinfo", _public_dns
     )
-    with respx.mock(assert_all_called=True) as router:
-        route = router.get("https://93.184.216.34/large").mock(
-            return_value=httpx.Response(
-                200,
-                headers={"content-length": "32"},
-                stream=_AsyncBody(b"x" * 32),
-            )
-        )
-        provider = HttpxProvider(max_bytes=16)
+    transport = _ResponseTransport(
+        200, {"content-length": "32"}, b"x" * 32
+    )
+    real_async_client = httpx.AsyncClient
+    monkeypatch.setattr(
+        "firestorm.providers.httpx_provider.httpx.AsyncClient",
+        lambda **kwargs: real_async_client(transport=transport, **kwargs),
+    )
+    provider = HttpxProvider(max_bytes=16)
 
-        with pytest.raises(ValueError, match="byte limit"):
-            await provider.scrape("https://example.com/large")
+    with pytest.raises(ValueError, match="byte limit"):
+        await provider.scrape("https://example.com/large")
 
-    assert route.called
+    assert len(transport.requests) == 1
