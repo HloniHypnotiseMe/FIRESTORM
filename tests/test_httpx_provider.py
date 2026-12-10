@@ -2,8 +2,10 @@ import socket
 
 import httpx
 import pytest
+import respx
 
 from firestorm.providers.httpx_provider import (
+    HttpxProvider,
     build_pinned_request,
     resolve_public_addresses,
 )
@@ -69,3 +71,41 @@ async def test_pinned_ip_literal_does_not_override_sni():
         )
     assert request.url.host == "8.8.8.8"
     assert "sni_hostname" not in request.extensions
+
+
+@pytest.mark.asyncio
+async def test_httpx_rejects_redirect_without_following_destination(monkeypatch):
+    monkeypatch.setattr(
+        "firestorm.providers.httpx_provider.socket.getaddrinfo", _public_dns
+    )
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get("https://93.184.216.34/private").mock(
+            return_value=httpx.Response(
+                302,
+                headers={"location": "http://127.0.0.1/admin"},
+            )
+        )
+        provider = HttpxProvider()
+
+        with pytest.raises(ValueError, match="Redirects are not followed"):
+            await provider.scrape("https://example.com/private")
+
+    assert route.called
+    assert len(router.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_httpx_rejects_oversized_response_from_content_length(monkeypatch):
+    monkeypatch.setattr(
+        "firestorm.providers.httpx_provider.socket.getaddrinfo", _public_dns
+    )
+    with respx.mock(assert_all_called=True) as router:
+        route = router.get("https://93.184.216.34/large").mock(
+            return_value=httpx.Response(200, content=b"x" * 32)
+        )
+        provider = HttpxProvider(max_bytes=16)
+
+        with pytest.raises(ValueError, match="byte limit"):
+            await provider.scrape("https://example.com/large")
+
+    assert route.called
