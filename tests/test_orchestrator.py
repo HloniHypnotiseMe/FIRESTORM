@@ -62,7 +62,7 @@ async def test_retries_only_explicitly_transient_provider_errors(monkeypatch):
         retry_policy=RetryPolicy(max_retries=2, backoff_seconds=0.25),
     )
 
-    result = await engine.scrape("https://example.com")
+    result = await engine.scrape("https://example.com", provider="flaky")
 
     assert provider.calls == 3
     assert delays == [0.25, 0.5]
@@ -92,13 +92,13 @@ async def test_retry_limit_is_bounded(monkeypatch):
     )
 
     with pytest.raises(RetryableProviderError):
-        await engine.scrape("https://example.com")
+        await engine.scrape("https://example.com", provider="flaky")
 
     assert provider.calls == 3
 
 
 @pytest.mark.asyncio
-async def test_permanent_provider_error_is_not_retried(monkeypatch):
+async def test_permanent_provider_error_is_not_retried():
     class PermanentFailure:
         calls = 0
 
@@ -113,7 +113,7 @@ async def test_permanent_provider_error_is_not_retried(monkeypatch):
     )
 
     with pytest.raises(ValueError, match="permanent failure"):
-        await engine.scrape("https://example.com")
+        await engine.scrape("https://example.com", provider="permanent")
 
     assert provider.calls == 1
 
