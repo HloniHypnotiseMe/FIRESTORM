@@ -15,6 +15,8 @@ FIRESTORM is intended for public information and systems where the operator has 
 - Scrapling applies its configured request timeout, disables redirects/retries, and checks the body limit after download.
 - Firecrawl configures the SDK request timeout, disables SDK retries, and checks the returned Markdown byte limit after the remote response is received.
 - Apify configures supported SDK request timeout settings, disables SDK retries, bounds the Actor run, and checks the returned dataset item byte limit after receipt.
+- Provider credentials are excluded from the default Settings representation; common secret-bearing query parameter values are redacted from normalized requested/final URL fields.
+- `.env` files are ignored by Git; credentials should be supplied through environment variables or a secrets manager.
 - No cookies, browser profiles, or user credentials are imported.
 - Scraped text is untrusted data.
 
@@ -25,6 +27,8 @@ The HTTPX adapter now pins its direct connection to a validated public IP, preve
 Connection-level DNS pinning applies only to direct HTTPX requests. Remote providers such as Firecrawl and Apify resolve targets independently and may follow redirects outside FIRESTORM's control. Shared orchestration DNS preflight does not constrain those provider-side network connections. Scrapling redirects are disabled, but its response-size check occurs after download. Firecrawl and Apify response-size checks also occur after their remote services have returned the result; these checks limit accepted output, not peak transport memory or remote processing.
 
 The request budget and concurrency limiter are process-local. They reset when a process restarts and are not shared across workers or machines. Deployments with multiple workers must enforce customer, account, and global budgets at a shared API gateway or distributed limiter. These controls are not a substitute for upstream domain rate limits or robots.txt compliance.
+
+URL redaction covers the normalized `requested_url` and `final_url` fields only. It is not a general-purpose scrubber for scraped page text, arbitrary provider metadata, SDK exceptions, process memory, or external logs. A full logging/exception/metadata redaction review remains required before production exposure.
 
 Do not expose FIRESTORM as a complete security boundary for arbitrary untrusted URLs. Enforce outbound network egress restrictions at the worker/container/network layer. For remote providers, use strict destination allowlists or provider-side controls that prevent access to private, loopback, link-local, and metadata networks. If redirect support is added in future, every hop must be resolved, validated, and pinned before it is requested.
 
