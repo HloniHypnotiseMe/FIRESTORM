@@ -139,7 +139,9 @@ class ApifyProvider(Provider):
                 "response_bytes": response_bytes,
             },
             warnings=[
-                "Apify Actor and API timeouts are configured; the output byte limit "
-                "is checked after the dataset item has been received."
+                (
+                    "Apify Actor and API timeouts are configured; the output byte limit "
+                    "is checked after the dataset item has been received."
+                )
             ],
         )
