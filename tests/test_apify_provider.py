@@ -90,7 +90,6 @@ async def test_apify_reports_missing_dataset_id(monkeypatch):
         await ApifyProvider("test-token").scrape("https://example.com")
 
 
-
 @pytest.mark.asyncio
 async def test_apify_rejects_oversized_dataset_item(monkeypatch):
     FakeClient.run_response = {"defaultDatasetId": "dataset-123", "status": "SUCCEEDED"}
