@@ -4,6 +4,18 @@ import httpx
 import pytest
 import respx
 
+class _AsyncBody(httpx.AsyncByteStream):
+    def __init__(self, body=b""):
+        self.body = body
+
+    async def __aiter__(self):
+        if self.body:
+            yield self.body
+
+    async def aclose(self):
+        return None
+
+
 from firestorm.providers.httpx_provider import (
     HttpxProvider,
     build_pinned_request,
@@ -83,6 +95,7 @@ async def test_httpx_rejects_redirect_without_following_destination(monkeypatch)
             return_value=httpx.Response(
                 302,
                 headers={"location": "http://127.0.0.1/admin"},
+                stream=_AsyncBody(),
             )
         )
         provider = HttpxProvider()
@@ -101,7 +114,11 @@ async def test_httpx_rejects_oversized_response_from_content_length(monkeypatch)
     )
     with respx.mock(assert_all_called=True) as router:
         route = router.get("https://93.184.216.34/large").mock(
-            return_value=httpx.Response(200, content=b"x" * 32)
+            return_value=httpx.Response(
+                200,
+                headers={"content-length": "32"},
+                stream=_AsyncBody(b"x" * 32),
+            )
         )
         provider = HttpxProvider(max_bytes=16)
 
