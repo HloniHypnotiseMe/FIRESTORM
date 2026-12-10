@@ -31,9 +31,7 @@ class ApifyProvider(Provider):
             run_input=run_input,
         )
 
-        # Recent Apify Python SDK versions return a Pydantic Run model,
-        # not a plain dict. Serialize using API aliases to retain
-        # defaultDatasetId while remaining compatible with dict responses.
+        # Recent Apify SDK versions return a Pydantic Run model rather than a dict.
         if isinstance(run, dict):
             run_data = run
         elif hasattr(run, "model_dump"):
@@ -54,10 +52,23 @@ class ApifyProvider(Provider):
         )
         item = (items.items or [{}])[0]
         text = item.get("text") or item.get("markdown") or item.get("html") or ""
+        item_metadata = item.get("metadata") or {}
+        raw_status = (
+            item.get("statusCode")
+            or item.get("status_code")
+            or item_metadata.get("statusCode")
+            or item_metadata.get("status_code")
+        )
+        try:
+            status_code = int(raw_status) if raw_status is not None else None
+        except (TypeError, ValueError):
+            status_code = None
+
         return ScrapeResult(
             requested_url=url,
             final_url=item.get("url", url),
             provider=self.name,
+            status_code=status_code,
             title=item.get("title"),
             text=text,
             metadata={"actor_id": self.actor_id, "dataset_id": dataset_id},
