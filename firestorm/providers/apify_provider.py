@@ -110,7 +110,7 @@ class ApifyProvider(Provider):
                 limit=1,
                 **list_options,
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - SDK exception classes vary by provider/version.
             raise sanitized_provider_error(self.name, exc) from None
 
         item = (items.items or [{}])[0]
