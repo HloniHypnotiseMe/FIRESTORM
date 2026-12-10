@@ -1,43 +1,9 @@
 """Shared normalized data contracts."""
 from datetime import UTC, datetime
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
-_SENSITIVE_QUERY_KEYS = {
-    "access_token",
-    "api_key",
-    "apikey",
-    "auth",
-    "authorization",
-    "client_secret",
-    "cookie",
-    "key",
-    "password",
-    "passwd",
-    "refresh_token",
-    "secret",
-    "session",
-    "sig",
-    "signature",
-    "token",
-}
-
-
-def redact_url_secrets(url: str) -> str:
-    """Remove common credential values from URLs before they enter result records."""
-    try:
-        parts = urlsplit(url)
-    except ValueError:
-        return url
-    if not parts.query:
-        return url
-
-    query = [
-        (key, "[REDACTED]" if key.lower().replace("-", "_") in _SENSITIVE_QUERY_KEYS else value)
-        for key, value in parse_qsl(parts.query, keep_blank_values=True)
-    ]
-    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(query), parts.fragment))
+from firestorm.redaction import redact_metadata, redact_url_secrets
 
 
 class ScrapeRequest(BaseModel):
@@ -62,3 +28,13 @@ class ScrapeResult(BaseModel):
         if isinstance(value, str):
             return redact_url_secrets(value)
         return value
+
+    @field_validator("metadata", mode="before")
+    @classmethod
+    def redact_sensitive_metadata(cls, value):
+        return redact_metadata(value)
+
+    @field_validator("warnings", mode="before")
+    @classmethod
+    def redact_sensitive_warnings(cls, value):
+        return redact_metadata(value)
