@@ -15,8 +15,9 @@
 - [x] Provider timeout and retry configuration
 - [x] URL length bounds
 - [x] Per-host in-process request budgets and concurrency caps
-- [ ] Authentication and per-customer authorization
-- [ ] Secrets handling and redaction review
+- [ ] Authentication and per-customer authorization (not applicable to the current local CLI; required before exposing a network service)
+- [x] Exclude provider credentials from Settings representations and redact common secret query values in normalized URL fields
+- [ ] Full logging, SDK exception, and provider metadata redaction review
 - [ ] Provider-specific SSRF and outbound egress controls at deployment boundary
 - [ ] Security regression suite and abuse tests
 
