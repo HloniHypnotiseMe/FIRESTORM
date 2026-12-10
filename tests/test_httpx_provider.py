@@ -4,6 +4,13 @@ import httpx
 import pytest
 import respx
 
+from firestorm.providers.httpx_provider import (
+    HttpxProvider,
+    build_pinned_request,
+    resolve_public_addresses,
+)
+
+
 class _AsyncBody(httpx.AsyncByteStream):
     def __init__(self, body=b""):
         self.body = body
@@ -14,13 +21,6 @@ class _AsyncBody(httpx.AsyncByteStream):
 
     async def aclose(self):
         return None
-
-
-from firestorm.providers.httpx_provider import (
-    HttpxProvider,
-    build_pinned_request,
-    resolve_public_addresses,
-)
 
 
 def _public_dns(*args, **kwargs):
