@@ -9,6 +9,7 @@ from bs4 import BeautifulSoup
 from firestorm.models import ScrapeResult
 from firestorm.providers.base import Provider
 from firestorm.redaction import sanitized_provider_error
+from firestorm.reliability import RetryableProviderError
 
 
 def resolve_public_addresses(url: str) -> tuple[str, str, int, list[str]]:
@@ -82,6 +83,7 @@ def build_pinned_request(
 
 class HttpxProvider(Provider):
     name = "httpx"
+    RETRYABLE_STATUS_CODES = {408, 425, 429}
 
     def __init__(
         self,
@@ -106,6 +108,9 @@ class HttpxProvider(Provider):
             request = build_pinned_request(client, url, addresses[0], self.user_agent)
             try:
                 response = await client.send(request, stream=True)
+            except httpx.TransportError as exc:
+                safe_error = sanitized_provider_error(self.name, exc)
+                raise RetryableProviderError(str(safe_error)) from None
             except httpx.HTTPError as exc:
                 raise sanitized_provider_error(self.name, exc) from None
 
@@ -113,6 +118,13 @@ class HttpxProvider(Provider):
                 if response.is_redirect:
                     raise ValueError(
                         "Redirects are not followed automatically; validate the destination separately"
+                    )
+                if (
+                    response.status_code in self.RETRYABLE_STATUS_CODES
+                    or 500 <= response.status_code <= 599
+                ):
+                    raise RetryableProviderError(
+                        f"{self.name} returned transient HTTP status {response.status_code}"
                     )
                 try:
                     response.raise_for_status()
@@ -133,6 +145,9 @@ class HttpxProvider(Provider):
                         chunks.extend(chunk)
                         if len(chunks) > self.max_bytes:
                             raise ValueError("Response exceeds configured byte limit")
+                except httpx.TransportError as exc:
+                    safe_error = sanitized_provider_error(self.name, exc)
+                    raise RetryableProviderError(str(safe_error)) from None
                 except httpx.HTTPError as exc:
                     raise sanitized_provider_error(self.name, exc) from None
 
