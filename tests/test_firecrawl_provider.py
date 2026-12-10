@@ -1,4 +1,4 @@
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -8,6 +8,7 @@ from firestorm.providers.firecrawl_provider import FirecrawlProvider
 class FakeFirecrawlApp:
     init_options = None
     result = None
+    call = None
 
     def __init__(self, api_key, timeout, max_retries):
         self.init_options = {
@@ -17,14 +18,27 @@ class FakeFirecrawlApp:
         }
         type(self).init_options = self.init_options
 
+    def scrape(self, url, formats):
+        type(self).call = (url, formats)
+        return self.result
+
+
+class FakeLegacyFirecrawlApp:
+    init_options = None
+    result = None
+    call = None
+
+    def __init__(self, api_key, timeout, max_retries):
+        type(self).init_options = (api_key, timeout, max_retries)
+        self.v1 = self
+
     def scrape_url(self, url, params):
-        assert url == "https://example.com"
-        assert params == {"formats": ["markdown"]}
+        type(self).call = (url, params)
         return self.result
 
 
 @pytest.mark.asyncio
-async def test_firecrawl_configures_timeout_and_limits_output(monkeypatch):
+async def test_firecrawl_v4_configures_timeout_and_limits_output(monkeypatch):
     FakeFirecrawlApp.result = {
         "markdown": "Example content",
         "metadata": {"title": "Example Domain", "statusCode": 200},
@@ -49,10 +63,37 @@ async def test_firecrawl_configures_timeout_and_limits_output(monkeypatch):
         "timeout": 12,
         "max_retries": 0,
     }
+    assert FakeFirecrawlApp.call == ("https://example.com", ["markdown"])
     assert result.provider == "firecrawl"
     assert result.status_code == 200
     assert result.title == "Example Domain"
     assert result.metadata["response_bytes"] == len("Example content")
+
+
+@pytest.mark.asyncio
+async def test_firecrawl_supports_legacy_v1_client(monkeypatch):
+    FakeLegacyFirecrawlApp.result = {
+        "markdown": "Legacy content",
+        "metadata": {},
+    }
+    fake_module = ModuleType("firecrawl")
+    fake_module.FirecrawlApp = FakeLegacyFirecrawlApp
+    monkeypatch.setitem(__import__("sys").modules, "firecrawl", fake_module)
+
+    import asyncio
+
+    async def fake_to_thread(function, *args, **kwargs):
+        return function(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "to_thread", fake_to_thread)
+
+    result = await FirecrawlProvider("test-key").scrape("https://example.com")
+
+    assert FakeLegacyFirecrawlApp.call == (
+        "https://example.com",
+        {"formats": ["markdown"]},
+    )
+    assert result.text == "Legacy content"
 
 
 @pytest.mark.asyncio
