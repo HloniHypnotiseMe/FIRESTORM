@@ -21,8 +21,15 @@
 - [ ] Provider-specific SSRF and outbound egress controls at deployment boundary (implementation and host verification pending; see [deployment security baseline](DEPLOYMENT_SECURITY.md))
 - [x] Security regression coverage for SSRF target validation, DNS failures, URL bounds, HTTPX redirects/response caps, and secret redaction
 
+## Stage 2 — reliability and scalability
+- [x] Bounded exponential retries for explicitly classified transient HTTPX transport failures and HTTP 408, 425, 429, and 5xx responses
+- [x] Retry attempts consume the per-host request budget; backoff releases the concurrency slot
+- [ ] Provider-specific retry classification for remote SDKs after idempotency, duplicate-job, and billing behavior is verified
+- [ ] Durable queues, job tracking, cancellation, and recovery
+- [ ] Provider health checks, circuit breaking, and safe failover
+- [ ] Load, concurrency, and failure-recovery tests
+
 ## Remaining stages
-- [ ] Stage 2: retry policies, queues, job tracking/cancellation, provider health/failover, load tests
 - [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention
 - [ ] Stage 4: structured extraction, deduplication, normalization, provenance and freshness
 - [ ] Stage 5: multi-tenancy, API credentials, customer quotas, metering, billing and dashboards
