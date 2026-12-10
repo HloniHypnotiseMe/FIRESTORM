@@ -73,7 +73,7 @@ def build_pinned_request(
         extensions["sni_hostname"] = host.encode("idna")
     return client.build_request(
         "GET",
-        httpx.URL(url).copy_with(host=address.encode("ascii")),
+        httpx.URL(url).copy_with(host=address),
         headers=headers,
         extensions=extensions,
     )
