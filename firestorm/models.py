@@ -1,6 +1,6 @@
 """Shared normalized data contracts."""
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from datetime import UTC, datetime
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
