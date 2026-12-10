@@ -3,6 +3,7 @@ import asyncio
 
 from firestorm.models import ScrapeResult
 from firestorm.providers.base import Provider
+from firestorm.redaction import sanitized_provider_error
 
 
 class FirecrawlProvider(Provider):
@@ -30,26 +31,29 @@ class FirecrawlProvider(Provider):
         except ImportError as exc:
             raise RuntimeError("Install FIRESTORM with the [firecrawl] extra") from exc
 
-        app = FirecrawlApp(
-            api_key=self.api_key,
-            timeout=self.timeout,
-            max_retries=0,
-        )
-        if callable(getattr(app, "scrape", None)):
-            result = await asyncio.to_thread(
-                app.scrape, url, formats=["markdown"]
+        try:
+            app = FirecrawlApp(
+                api_key=self.api_key,
+                timeout=self.timeout,
+                max_retries=0,
             )
-        else:
-            legacy_client = getattr(app, "v1", app)
-            scrape_url = getattr(legacy_client, "scrape_url", None)
-            if not callable(scrape_url):
-                raise TypeError(
-                    "Installed Firecrawl SDK exposes neither scrape() nor "
-                    "v1.scrape_url()"
+            if callable(getattr(app, "scrape", None)):
+                result = await asyncio.to_thread(
+                    app.scrape, url, formats=["markdown"]
                 )
-            result = await asyncio.to_thread(
-                scrape_url, url, params={"formats": ["markdown"]}
-            )
+            else:
+                legacy_client = getattr(app, "v1", app)
+                scrape_url = getattr(legacy_client, "scrape_url", None)
+                if not callable(scrape_url):
+                    raise TypeError(
+                        "Installed Firecrawl SDK exposes neither scrape() nor "
+                        "v1.scrape_url()"
+                    )
+                result = await asyncio.to_thread(
+                    scrape_url, url, params={"formats": ["markdown"]}
+                )
+        except Exception as exc:
+            raise sanitized_provider_error(self.name, exc) from None
 
         data = (
             result
