@@ -19,7 +19,7 @@ FIRESTORM is intended for public information and systems where the operator has 
 
 The HTTPX adapter now pins its direct connection to a validated public IP, preventing a second DNS resolution from changing the destination between validation and connection. It preserves the original hostname for HTTP Host and TLS SNI, disables environment proxies, and rejects redirects rather than following unchecked destinations.
 
-This protection applies only to direct HTTPX requests. Remote providers such as Firecrawl and Apify resolve targets independently and may follow redirects outside FIRESTORM's control. Shared orchestration DNS preflight does not constrain those provider-side network connections.
+Connection-level DNS pinning applies only to direct HTTPX requests. Remote providers such as Firecrawl and Apify resolve targets independently and may follow redirects outside FIRESTORM's control. Shared orchestration DNS preflight does not constrain those provider-side network connections. Scrapling redirects are disabled, but its response-size check occurs after download. Firecrawl and Apify response-size checks also occur after their remote services have returned the result; these checks limit accepted output, not peak transport memory or remote processing.
 
 Do not expose FIRESTORM as a complete security boundary for arbitrary untrusted URLs. Enforce outbound network egress restrictions at the worker/container/network layer. For remote providers, use strict destination allowlists or provider-side controls that prevent access to private, loopback, link-local, and metadata networks. If redirect support is added in future, every hop must be resolved, validated, and pinned before it is requested.
 
