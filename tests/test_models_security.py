@@ -60,3 +60,26 @@ def test_provider_error_redaction_removes_inline_secrets_and_bearer_tokens():
     assert "secret-value" not in str(error)
     assert "abc.def.ghi" not in str(error)
     assert "[REDACTED]" in str(error)
+
+
+def test_redaction_handles_camel_case_headers_and_embedded_urls():
+    from firestorm.redaction import redact_metadata, sanitized_provider_error
+
+    metadata = redact_metadata(
+        {
+            "clientSecret": "camel-secret",
+            "headers": {"X-Api-Key": "header-secret"},
+        }
+    )
+    error = sanitized_provider_error(
+        "apify",
+        ValueError(
+            "failed at https://example.com/?access_token=url-secret "
+            "with Basic dXNlcjpwYXNzd29yZA=="
+        ),
+    )
+
+    assert metadata["clientSecret"] == "[REDACTED]"
+    assert metadata["headers"]["X-Api-Key"] == "[REDACTED]"
+    assert "url-secret" not in str(error)
+    assert "dXNlcjpwYXNzd29yZA==" not in str(error)
