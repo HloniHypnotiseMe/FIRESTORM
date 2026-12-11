@@ -31,6 +31,10 @@ class JobRecord:
     result: dict[str, Any] | list[Any] | str | int | float | bool | None
     error: str | None
     cancellation_requested: bool
+    worker_id: str | None = None
+    heartbeat_at: str | None = None
+    lease_expires_at: str | None = None
+    lease_version: int = 0
 
 
 class SQLiteJobStore:
@@ -73,12 +77,29 @@ class SQLiteJobStore:
                     result_json TEXT,
                     error TEXT,
                     cancellation_requested INTEGER NOT NULL DEFAULT 0
-                        CHECK (cancellation_requested IN (0, 1))
+                        CHECK (cancellation_requested IN (0, 1)),
+                    worker_id TEXT,
+                    heartbeat_at TEXT,
+                    lease_expires_at TEXT,
+                    lease_version INTEGER NOT NULL DEFAULT 0
                 )
                 """
             )
+            # Additive migration for databases created by earlier FIRESTORM versions.
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(jobs)")}
+            for name, definition in (
+                ("worker_id", "TEXT"),
+                ("heartbeat_at", "TEXT"),
+                ("lease_expires_at", "TEXT"),
+                ("lease_version", "INTEGER NOT NULL DEFAULT 0"),
+            ):
+                if name not in columns:
+                    connection.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_status_created ON jobs(status, created_at)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_jobs_lease ON jobs(status, lease_expires_at)"
             )
         try:
             os.chmod(self.database_path, 0o600)
@@ -104,6 +125,10 @@ class SQLiteJobStore:
             result=result,
             error=row["error"],
             cancellation_requested=bool(row["cancellation_requested"]),
+            worker_id=row["worker_id"],
+            heartbeat_at=row["heartbeat_at"],
+            lease_expires_at=row["lease_expires_at"],
+            lease_version=row["lease_version"],
         )
 
     def create_job(self, url: str, provider: str | None = None) -> JobRecord:
@@ -136,9 +161,18 @@ class SQLiteJobStore:
             row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return self._record(row)
 
-    def claim_next_job(self) -> JobRecord | None:
-        """Atomically claim one queued job; safe against competing SQLite workers."""
-        now = self._now()
+    def claim_next_job(
+        self, worker_id: str | None = None, lease_seconds: float = 60.0
+    ) -> JobRecord | None:
+        """Atomically claim one queued job and issue a fenced, expiring lease."""
+        if lease_seconds <= 0:
+            raise ValueError("lease_seconds must be greater than zero")
+        owner = worker_id or str(uuid.uuid4())
+        now_dt = datetime.now(UTC)
+        now = now_dt.isoformat()
+        expires = datetime.fromtimestamp(
+            now_dt.timestamp() + lease_seconds, UTC
+        ).isoformat()
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
@@ -152,16 +186,78 @@ class SQLiteJobStore:
                 """
                 UPDATE jobs
                 SET status = 'running', started_at = ?, finished_at = NULL,
-                    updated_at = ?, attempts = attempts + 1, error = NULL
+                    updated_at = ?, attempts = attempts + 1, error = NULL,
+                    worker_id = ?, heartbeat_at = ?, lease_expires_at = ?,
+                    lease_version = lease_version + 1
                 WHERE id = ? AND status = 'queued'
                 """,
-                (now, now, job_id),
+                (now, now, owner, now, expires, job_id),
             )
             claimed = connection.execute(
                 "SELECT * FROM jobs WHERE id = ?", (job_id,)
             ).fetchone()
             connection.commit()
         return self._record(claimed)
+
+    def heartbeat_job(
+        self, job_id: str, worker_id: str, lease_version: int,
+        lease_seconds: float = 60.0,
+    ) -> bool:
+        """Extend a lease only while its current owner still holds an unexpired fence."""
+        if lease_seconds <= 0:
+            raise ValueError("lease_seconds must be greater than zero")
+        now_dt = datetime.now(UTC)
+        now = now_dt.isoformat()
+        expires = datetime.fromtimestamp(
+            now_dt.timestamp() + lease_seconds, UTC
+        ).isoformat()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE jobs SET heartbeat_at = ?, lease_expires_at = ?, updated_at = ?
+                WHERE id = ? AND status = 'running' AND worker_id = ?
+                    AND lease_version = ? AND lease_expires_at > ?
+                """,
+                (now, expires, now, job_id, worker_id, lease_version, now),
+            )
+        return cursor.rowcount == 1
+
+    def recover_expired_jobs(
+        self, retry_safe_providers: tuple[str, ...] = ("httpx",)
+    ) -> int:
+        """Reap expired leases; remote-provider jobs fail closed for manual review."""
+        now = self._now()
+        safe = tuple(retry_safe_providers)
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            rows = connection.execute(
+                "SELECT id, provider, cancellation_requested FROM jobs "
+                "WHERE status = 'running' AND lease_expires_at IS NOT NULL "
+                "AND lease_expires_at <= ?",
+                (now,),
+            ).fetchall()
+            for row in rows:
+                retry = row["provider"] in safe
+                cancelled = bool(row["cancellation_requested"])
+                status = "cancelled" if cancelled else ("queued" if retry else "failed")
+                error = (
+                    None if cancelled else (
+                        "Recovered after worker lease expired" if retry else
+                        "Expired remote job requires manual review; not resubmitted"
+                    )
+                )
+                connection.execute(
+                    """
+                    UPDATE jobs SET status = ?, started_at = NULL,
+                        finished_at = CASE WHEN ? = 'queued' THEN NULL ELSE ? END,
+                        updated_at = ?, error = ?, cancellation_requested = 0,
+                        worker_id = NULL, heartbeat_at = NULL, lease_expires_at = NULL
+                    WHERE id = ? AND status = 'running' AND lease_expires_at <= ?
+                    """,
+                    (status, status, now, now, error, row["id"], now),
+                )
+            connection.commit()
+        return len(rows)
 
     def is_cancel_requested(self, job_id: str) -> bool:
         with self._connect() as connection:
