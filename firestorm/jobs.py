@@ -313,7 +313,9 @@ class SQLiteJobStore:
                     updated_at = ?
                 WHERE status = 'running'
                 """,
-                (*safe_providers, *params),
+                (*safe_providers, *safe_providers, *safe_providers, now, now)
+                if safe_providers
+                else (now, now),
             )
             connection.commit()
         return cursor.rowcount
