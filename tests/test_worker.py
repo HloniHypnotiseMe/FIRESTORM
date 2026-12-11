@@ -91,3 +91,46 @@ def test_worker_rejects_non_positive_drain_limit(tmp_path):
         import asyncio
 
         asyncio.run(worker.run_until_empty(max_jobs=0))
+
+
+
+@pytest.mark.asyncio
+async def test_continuous_worker_processes_jobs_up_to_limit(tmp_path):
+    store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
+    first = store.create_job("https://example.com/one", provider="httpx")
+    store.create_job("https://example.com/two", provider="httpx")
+    worker = JobWorker(store, FakeOrchestrator(), worker_id="test-worker")
+
+    processed = await worker.run_forever(poll_interval=0.01, max_jobs=1)
+
+    assert processed == 1
+    completed = store.get_job(first.id)
+    assert completed is not None
+    assert completed.status == "succeeded"
+    assert completed.result["text"] == "ok"
+
+
+@pytest.mark.asyncio
+async def test_continuous_worker_stops_when_stop_event_is_set(tmp_path):
+    import asyncio
+
+    store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
+    stop = asyncio.Event()
+    worker = JobWorker(store, FakeOrchestrator(), worker_id="test-worker")
+    task = asyncio.create_task(
+        worker.run_forever(poll_interval=0.01, stop_event=stop)
+    )
+
+    await asyncio.sleep(0.02)
+    stop.set()
+
+    assert await asyncio.wait_for(task, timeout=0.5) == 0
+
+
+@pytest.mark.asyncio
+async def test_continuous_worker_validates_poll_interval(tmp_path):
+    store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
+    worker = JobWorker(store, FakeOrchestrator())
+
+    with pytest.raises(ValueError, match="poll_interval"):
+        await worker.run_forever(poll_interval=0)
