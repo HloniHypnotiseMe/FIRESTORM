@@ -5,11 +5,11 @@ multi-tenant authorization boundary. Deployments must protect the database file.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
 import json
 import os
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
