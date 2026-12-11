@@ -141,10 +141,11 @@ async def test_multiple_workers_process_shared_queue_without_duplicate_claims(tm
 
     database = tmp_path / "shared-jobs.sqlite3"
     expected_urls = {
-        f"https://example.com/item/{index}" for index in range(48)
+        f"https://example.com/item/{index}" for index in range(200)
     }
+    store = SQLiteJobStore(database)
     for url in expected_urls:
-        SQLiteJobStore(database).create_job(url, provider="httpx")
+        store.create_job(url, provider="httpx")
 
     observed_calls = []
 
@@ -192,3 +193,46 @@ async def test_multiple_workers_process_shared_queue_without_duplicate_claims(tm
     assert len(observed_calls) == len(expected_urls)
     assert len(set(observed_calls)) == len(expected_urls)
     assert set(observed_calls) == expected_urls
+
+
+
+@pytest.mark.asyncio
+async def test_worker_recovers_interrupted_httpx_job_and_completes_it(tmp_path):
+    database = tmp_path / "worker-recovery.sqlite3"
+    store = SQLiteJobStore(database)
+    job = store.create_job("https://example.com/recover", provider="httpx")
+
+    interrupted = store.claim_next_job(
+        worker_id="worker-that-crashed", lease_seconds=30
+    )
+    assert interrupted is not None
+    assert interrupted.id == job.id
+    assert interrupted.attempts == 1
+
+    # Simulate the lease expiring after the worker process disappears.
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE jobs SET lease_expires_at = '2000-01-01T00:00:00+00:00' WHERE id = ?",
+            (job.id,),
+        )
+
+    assert store.recover_expired_jobs() == 1
+    recovered = store.get_job(job.id)
+    assert recovered is not None
+    assert recovered.status == "queued"
+    assert recovered.worker_id is None
+    assert recovered.lease_expires_at is None
+
+    orchestrator = FakeOrchestrator()
+    replacement_worker = JobWorker(
+        SQLiteJobStore(database), orchestrator, worker_id="replacement-worker"
+    )
+    completed = await replacement_worker.run_once()
+
+    assert completed is not None
+    assert completed.id == job.id
+    assert completed.status == "succeeded"
+    assert completed.attempts == 2
+    assert completed.lease_version == 2
+    assert completed.result["text"] == "ok"
+    assert orchestrator.calls == [("https://example.com/recover", "httpx")]
