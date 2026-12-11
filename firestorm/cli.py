@@ -63,9 +63,7 @@ def submit_job(
 @jobs_app.command("get")
 def get_job(
     job_id: str,
-    database: Path = typer.Option(
-        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
-    ),
+    database: Path = DATABASE_OPTION,
 ):
     """Retrieve one job and its persisted result."""
     job = SQLiteJobStore(database).get_job(job_id)
@@ -78,9 +76,7 @@ def get_job(
 @jobs_app.command("cancel")
 def cancel_job(
     job_id: str,
-    database: Path = typer.Option(
-        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
-    ),
+    database: Path = DATABASE_OPTION,
 ):
     """Cancel queued work or request cooperative cancellation of running work."""
     cancelled = SQLiteJobStore(database).request_cancel(job_id)
@@ -93,9 +89,7 @@ def cancel_job(
 @jobs_app.command("run")
 def run_jobs(
     max_jobs: int | None = typer.Option(None, min=1, help="Maximum jobs to process"),
-    database: Path = typer.Option(
-        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
-    ),
+    database: Path = DATABASE_OPTION,
 ):
     """Drain queued jobs using the configured local providers."""
     store = SQLiteJobStore(database)
@@ -106,9 +100,7 @@ def run_jobs(
 
 @jobs_app.command("recover")
 def recover_jobs(
-    database: Path = typer.Option(
-        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
-    ),
+    database: Path = DATABASE_OPTION,
 ):
     """Recover after confirming every previous worker process has stopped."""
     recovered = SQLiteJobStore(database).recover_interrupted_jobs()
