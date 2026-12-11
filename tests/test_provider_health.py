@@ -57,8 +57,10 @@ def test_failed_request_error_is_redacted_and_classified(tmp_path):
 def test_concurrent_provider_updates_are_not_lost(tmp_path):
     database = tmp_path / "firestorm.sqlite3"
 
+    store = ProviderHealthStore(database)
+
     def record_one(_index):
-        ProviderHealthStore(database).record_request(
+        store.record_request(
             "httpx",
             outcome="success",
             attempts=1,
@@ -69,7 +71,7 @@ def test_concurrent_provider_updates_are_not_lost(tmp_path):
     with ThreadPoolExecutor(max_workers=8) as executor:
         list(executor.map(record_one, range(40)))
 
-    record = ProviderHealthStore(database).get_health("httpx")
+    record = store.get_health("httpx")
     assert record is not None
     assert record.total_requests == 40
     assert record.successes == 40
