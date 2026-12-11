@@ -20,6 +20,8 @@ class Settings:
     max_concurrent_per_host: int = 2
     max_retries: int = 2
     retry_backoff_seconds: float = 0.5
+    provider_failure_threshold: int = 5
+    provider_cooldown_seconds: float = 30.0
     user_agent: str = "FIRESTORM/0.1"
 
     def __post_init__(self):
@@ -29,6 +31,10 @@ class Settings:
             raise ValueError("max_retries cannot be negative")
         if self.retry_backoff_seconds <= 0:
             raise ValueError("retry_backoff_seconds must be greater than zero")
+        if self.provider_failure_threshold < 1:
+            raise ValueError("provider_failure_threshold must be at least one")
+        if self.provider_cooldown_seconds <= 0:
+            raise ValueError("provider_cooldown_seconds must be greater than zero")
         for name in (
             "max_response_bytes",
             "max_url_length",
@@ -60,6 +66,12 @@ class Settings:
             max_retries=int(os.getenv("FIRESTORM_MAX_RETRIES", "2")),
             retry_backoff_seconds=float(
                 os.getenv("FIRESTORM_RETRY_BACKOFF_SECONDS", "0.5")
+            ),
+            provider_failure_threshold=int(
+                os.getenv("FIRESTORM_PROVIDER_FAILURE_THRESHOLD", "5")
+            ),
+            provider_cooldown_seconds=float(
+                os.getenv("FIRESTORM_PROVIDER_COOLDOWN_SECONDS", "30")
             ),
             user_agent=os.getenv("FIRESTORM_USER_AGENT", "FIRESTORM/0.1"),
         )
