@@ -24,16 +24,17 @@
 ## Stage 2 — reliability and scalability
 - [x] Bounded exponential retries for explicitly classified transient HTTPX transport failures and HTTP 408, 425, 429, and 5xx responses
 - [x] Retry attempts consume the per-host request budget; backoff releases the concurrency slot
-- [ ] Provider-specific retry classification for remote SDKs after idempotency, duplicate-job, and billing behavior is verified
+- [ ] Provider-specific retry classification for remote SDKs after idempotency, duplicate-job, and billing behaviour is verified
 - [x] SQLite job persistence with atomic claims, lifecycle states, timestamps, attempt counts, JSON result persistence, sanitized errors, and cooperative cancellation flags
 - [x] Worker bridge executes persisted jobs through the orchestrator and records succeeded/failed/cancelled outcomes
 - [x] Explicit recovery routine requeues only explicitly retry-safe providers (HTTPX by default), honours pending cancellation, and fails interrupted remote SDK jobs for manual review rather than risking duplicate charges
 - [x] Continuously polling local worker command with expired-lease reaping and graceful stop-event support; hosted service/API integration remains
 - [x] Per-provider circuit breaker with configurable failure threshold, cooldown, and a single half-open recovery probe
-- [x] Durable SQLite provider request telemetry (successes, failures, retries, attempts, latency, timestamps, sanitized errors); historical metrics are explicitly separate from process-local circuit-breaker state\n- [ ] Health-aware provider failover (blocked pending retry/idempotency and duplicate-billing review)
+- [x] Durable SQLite provider request telemetry (successes, failures, retries, attempts, latency, timestamps, sanitized errors); historical metrics are explicitly separate from process-local circuit-breaker state
+- [x] Provider execution/retry/recovery safety audit documented in [provider matrix](PROVIDER-MATRIX.md)
+- [ ] Health-aware provider failover (blocked pending verified idempotency, duplicate-work/billing behaviour, customer authorization, and equivalent-policy checks)
 - [x] Regression tests for concurrent atomic job claims and interrupted-job recovery
 - [ ] Sustained load, multi-worker stress, and failure-recovery acceptance tests
-
 
 ### Worker lease operations
 
@@ -51,8 +52,7 @@ These controls currently supervise local SQLite workers. The `jobs work` command
 
 ## Release rule
 
-A provider is not production-ready until its live integration, policy controls, failure behavior, licensing, and data-handling terms have been reviewed.
-
+A provider is not production-ready until its live integration, policy controls, failure behaviour, licensing, and data-handling terms have been reviewed.
 
 ### Provider telemetry
 
