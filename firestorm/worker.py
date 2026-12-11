@@ -97,3 +97,36 @@ class JobWorker:
                 break
             completed.append(job)
         return completed
+
+    async def run_forever(
+        self,
+        *,
+        poll_interval: float = 5.0,
+        stop_event: asyncio.Event | None = None,
+        max_jobs: int | None = None,
+    ) -> int:
+        """Continuously reap expired leases and process jobs until stopped or limited."""
+        if poll_interval <= 0:
+            raise ValueError("poll_interval must be greater than zero")
+        if max_jobs is not None and max_jobs < 1:
+            raise ValueError("max_jobs must be positive")
+
+        processed = 0
+        while stop_event is None or not stop_event.is_set():
+            self.store.recover_expired_jobs()
+            job = await self.run_once()
+            if job is not None:
+                processed += 1
+                if max_jobs is not None and processed >= max_jobs:
+                    break
+                continue
+
+            if stop_event is None:
+                await asyncio.sleep(poll_interval)
+            else:
+                try:
+                    await asyncio.wait_for(stop_event.wait(), timeout=poll_interval)
+                except TimeoutError:
+                    pass
+
+        return processed
