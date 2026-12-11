@@ -44,6 +44,10 @@ Run `firestorm jobs work` to keep a local worker polling for queued jobs; stop i
 
 These controls currently supervise local SQLite workers. The `jobs work` command is a foreground process, not an operating-system service manager: production deployments still need process supervision, health monitoring, and distributed database-backed coordination before multi-host operation.
 
+### Synthetic worker load benchmark
+
+Run `python scripts/worker_load_test.py --jobs 1000 --workers 8 --delay-ms 1` for a repeatable local queue benchmark. The harness uses a temporary SQLite database and a synthetic orchestrator; it makes no network requests and reports elapsed time, throughput, attempts, and duplicate executions. Increase `--jobs` for longer runs or adjust `--workers` to compare worker counts. This is a local benchmark, not a production-capacity guarantee; record results on the intended deployment hardware before setting throughput targets.
+
 ## Remaining stages
 - [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention
 - [ ] Stage 4: structured extraction, deduplication, normalization, provenance and freshness
