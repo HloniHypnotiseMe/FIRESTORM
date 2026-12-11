@@ -36,6 +36,25 @@ firestorm providers
 firestorm scrape https://example.com
 ```
 
+## Durable job CLI
+
+```bash
+# Queue one authorized URL
+firestorm jobs submit https://example.com --provider httpx
+
+# Execute queued jobs using configured providers
+firestorm jobs run --max-jobs 10
+
+# Inspect or cancel a job
+firestorm jobs get JOB_ID
+firestorm jobs cancel JOB_ID
+
+# After confirming all previous worker processes have stopped:
+firestorm jobs recover
+```
+
+The default database is `data/firestorm_jobs.sqlite3`. Override it with `--database PATH` on each command. Recovery is an explicit operator action; do not run it while another worker may still be processing jobs.
+
 ## Configuration
 
 Copy `.env.example` to `.env` and add only the provider keys you intend to use. Never commit secrets.
