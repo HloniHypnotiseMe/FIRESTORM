@@ -17,6 +17,9 @@ jobs_app = typer.Typer(help="Submit and manage durable local scraping jobs")
 app.add_typer(jobs_app, name="jobs")
 
 DEFAULT_JOB_DATABASE = Path("data/firestorm_jobs.sqlite3")
+DATABASE_OPTION = typer.Option(
+    DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
+)
 
 
 @app.command()
@@ -49,9 +52,7 @@ def scrape(
 def submit_job(
     url: str,
     provider: str = typer.Option(None, help="Explicit provider name"),
-    database: Path = typer.Option(
-        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
-    ),
+    database: Path = DATABASE_OPTION,
 ):
     """Persist a scraping job for the local worker."""
     job = SQLiteJobStore(database).create_job(url, provider)
