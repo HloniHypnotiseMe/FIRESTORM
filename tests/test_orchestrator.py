@@ -2,7 +2,12 @@ import pytest
 
 from firestorm.models import ScrapeResult
 from firestorm.orchestrator import Orchestrator
-from firestorm.reliability import RetryableProviderError, RetryPolicy
+from firestorm.reliability import (
+    CircuitOpenError,
+    ProviderCircuitBreaker,
+    RetryableProviderError,
+    RetryPolicy,
+)
 
 
 class FakeProvider:
@@ -125,3 +130,50 @@ def test_retry_policy_validates_and_caps_exponential_backoff():
     assert [policy.delay(i) for i in range(4)] == [0.5, 1.0, 1.0, 1.0]
     with pytest.raises(ValueError, match="max_retries"):
         RetryPolicy(max_retries=-1)
+
+
+
+@pytest.mark.asyncio
+async def test_circuit_breaker_blocks_and_recovers_after_cooldown(monkeypatch):
+    import firestorm.orchestrator as orchestrator_module
+
+    now = [0.0]
+    breaker = ProviderCircuitBreaker(
+        failure_threshold=1,
+        recovery_timeout_seconds=10,
+        clock=lambda: now[0],
+    )
+
+    class RecoveringProvider:
+        calls = 0
+
+        async def scrape(self, url):
+            self.calls += 1
+            if self.calls == 1:
+                raise RetryableProviderError("upstream unavailable")
+            return ScrapeResult(
+                requested_url=url, final_url=url, provider="recovering", text="back"
+            )
+
+    monkeypatch.setattr(orchestrator_module, "validate_target", lambda *_args, **_kwargs: None)
+    provider = RecoveringProvider()
+    engine = Orchestrator(
+        {"recovering": provider},
+        retry_policy=RetryPolicy(max_retries=0),
+        circuit_breaker=breaker,
+    )
+
+    with pytest.raises(RetryableProviderError):
+        await engine.scrape("https://example.com", provider="recovering")
+    assert breaker.status("recovering") == "open"
+
+    with pytest.raises(CircuitOpenError):
+        await engine.scrape("https://example.com", provider="recovering")
+    assert provider.calls == 1
+
+    now[0] = 10.0
+    result = await engine.scrape("https://example.com", provider="recovering")
+
+    assert result.text == "back"
+    assert provider.calls == 2
+    assert breaker.status("recovering") == "closed"
