@@ -73,7 +73,7 @@ def build_pinned_request(
     try:
         ipaddress.ip_address(host)
     except ValueError:
-        extensions["sni_hostname"] = host.encode("idna")
+        extensions["sni_hostname"] = host
     return client.build_request(
         "GET",
         httpx.URL(url).copy_with(host=address),
