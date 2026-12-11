@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+
 from firestorm.jobs import SQLiteJobStore
 
 
@@ -114,3 +116,23 @@ def test_durable_jobs_reject_secret_query_parameters(tmp_path):
         assert "sensitive query parameters" in str(exc)
     else:
         raise AssertionError("Secret-bearing URLs must not be persisted")
+
+
+
+def test_concurrent_workers_never_claim_the_same_job(tmp_path):
+    database = tmp_path / "jobs.sqlite3"
+    store = SQLiteJobStore(database)
+    expected_ids = {
+        store.create_job(f"https://example.com/{index}", provider="httpx").id
+        for index in range(16)
+    }
+
+    def claim_one(_index):
+        return SQLiteJobStore(database).claim_next_job()
+
+    with ThreadPoolExecutor(max_workers=8) as executor:
+        claimed = list(executor.map(claim_one, range(16)))
+
+    claimed_ids = {job.id for job in claimed if job is not None}
+    assert claimed_ids == expected_ids
+    assert len(claimed_ids) == 16
