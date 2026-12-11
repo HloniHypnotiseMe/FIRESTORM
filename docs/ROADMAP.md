@@ -27,7 +27,7 @@
 - [ ] Provider-specific retry classification for remote SDKs after idempotency, duplicate-job, and billing behavior is verified
 - [x] SQLite job persistence with atomic claims, lifecycle states, timestamps, attempt counts, JSON result persistence, sanitized errors, and cooperative cancellation flags
 - [x] Worker bridge executes persisted jobs through the orchestrator and records succeeded/failed/cancelled outcomes
-- [x] Startup recovery requeues only explicitly retry-safe providers (HTTPX by default), honours pending cancellation, and fails interrupted remote SDK jobs for manual review rather than risking duplicate charges
+- [x] Explicit recovery routine requeues only explicitly retry-safe providers (HTTPX by default), honours pending cancellation, and fails interrupted remote SDK jobs for manual review rather than risking duplicate charges
 - [ ] Worker supervision, heartbeats/leases, and integration into a long-running service or API
 - [ ] Provider health checks, circuit breaking, and safe failover
 - [ ] Load, concurrency, and failure-recovery tests
