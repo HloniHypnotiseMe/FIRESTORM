@@ -72,7 +72,7 @@ async def test_pinned_request_uses_ip_but_preserves_host_and_tls_sni():
     assert request.url.port == 8443
     assert request.headers["host"] == "example.com:8443"
     assert request.headers["user-agent"] == "FIRESTORM-test"
-    assert request.extensions["sni_hostname"] == b"example.com"
+    assert request.extensions["sni_hostname"] == "example.com"
 
 
 @pytest.mark.asyncio
