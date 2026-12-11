@@ -28,11 +28,20 @@
 - [x] SQLite job persistence with atomic claims, lifecycle states, timestamps, attempt counts, JSON result persistence, sanitized errors, and cooperative cancellation flags
 - [x] Worker bridge executes persisted jobs through the orchestrator and records succeeded/failed/cancelled outcomes
 - [x] Explicit recovery routine requeues only explicitly retry-safe providers (HTTPX by default), honours pending cancellation, and fails interrupted remote SDK jobs for manual review rather than risking duplicate charges
-- [ ] Worker supervision, heartbeats/leases, and integration into a long-running service or API
+- [ ] Worker supervision integrated into a long-running service or API (renewable SQLite leases, heartbeats, fencing, and expired-lease reaping are implemented; service integration remains)
 - [x] Per-provider circuit breaker with configurable failure threshold, cooldown, and a single half-open recovery probe
 - [ ] Provider health monitoring/telemetry and safe failover
 - [x] Regression tests for concurrent atomic job claims and interrupted-job recovery
 - [ ] Sustained load, multi-worker stress, and failure-recovery acceptance tests
+
+
+### Worker lease operations
+
+Each local worker claims a job with a unique worker identity, a renewable lease, and a monotonically increasing lease version (fencing token). Heartbeats extend only an unexpired lease held by the same worker. Terminal writes from an expired or superseded worker are rejected. Existing SQLite databases are upgraded additively when opened.
+
+Run `firestorm jobs reap` to recover expired leases. Only explicitly retry-safe providers (HTTPX by default) are requeued; expired remote-provider jobs fail for manual review to avoid duplicate upstream work or charges. The older `firestorm jobs recover` command remains an offline recovery operation for legacy/interrupted running rows and must only be used after all previous worker processes have stopped.
+
+These controls currently supervise local SQLite workers. They do not yet provide a hosted, continuously supervised API service or distributed database-backed coordination across hosts.
 
 ## Remaining stages
 - [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention
