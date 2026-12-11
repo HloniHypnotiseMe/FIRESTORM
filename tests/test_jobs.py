@@ -136,3 +136,74 @@ def test_concurrent_workers_never_claim_the_same_job(tmp_path):
     claimed_ids = {job.id for job in claimed if job is not None}
     assert claimed_ids == expected_ids
     assert len(claimed_ids) == 16
+
+
+def test_job_lease_heartbeat_and_expiry_recovery(tmp_path):
+    store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
+    job = store.create_job("https://example.com", provider="httpx")
+    claimed = store.claim_next_job(worker_id="worker-a", lease_seconds=30)
+
+    assert claimed is not None
+    assert claimed.worker_id == "worker-a"
+    assert claimed.lease_version == 1
+    assert claimed.lease_expires_at is not None
+    assert store.heartbeat_job(job.id, "worker-a", claimed.lease_version, 30) is True
+    assert store.heartbeat_job(job.id, "worker-b", claimed.lease_version, 30) is False
+
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE jobs SET lease_expires_at = '2000-01-01T00:00:00+00:00' WHERE id = ?",
+            (job.id,),
+        )
+    assert store.recover_expired_jobs() == 1
+    recovered = store.get_job(job.id)
+    assert recovered is not None
+    assert recovered.status == "queued"
+    assert recovered.worker_id is None
+    assert recovered.lease_expires_at is None
+
+
+def test_expired_worker_cannot_commit_after_job_is_reclaimed(tmp_path):
+    store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
+    job = store.create_job("https://example.com", provider="httpx")
+    stale = store.claim_next_job(worker_id="worker-old", lease_seconds=30)
+    assert stale is not None
+
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE jobs SET lease_expires_at = '2000-01-01T00:00:00+00:00' WHERE id = ?",
+            (job.id,),
+        )
+    assert store.recover_expired_jobs() == 1
+    current = store.claim_next_job(worker_id="worker-new", lease_seconds=30)
+    assert current is not None
+    assert current.lease_version > stale.lease_version
+
+    import pytest
+
+    with pytest.raises(ValueError, match="not running"):
+        store.mark_succeeded(
+            job.id, {"stale": True}, "worker-old", stale.lease_version
+        )
+    completed = store.mark_succeeded(
+        job.id, {"current": True}, "worker-new", current.lease_version
+    )
+    assert completed.status == "succeeded"
+    assert completed.result == {"current": True}
+
+
+def test_expired_remote_provider_job_fails_closed(tmp_path):
+    store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
+    job = store.create_job("https://example.com", provider="apify")
+    store.claim_next_job(worker_id="worker-a", lease_seconds=30)
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE jobs SET lease_expires_at = '2000-01-01T00:00:00+00:00' WHERE id = ?",
+            (job.id,),
+        )
+
+    assert store.recover_expired_jobs() == 1
+    recovered = store.get_job(job.id)
+    assert recovered is not None
+    assert recovered.status == "failed"
+    assert "manual review" in recovered.error
