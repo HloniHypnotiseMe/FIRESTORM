@@ -31,7 +31,8 @@
 - [ ] Worker supervision, heartbeats/leases, and integration into a long-running service or API
 - [x] Per-provider circuit breaker with configurable failure threshold, cooldown, and a single half-open recovery probe
 - [ ] Provider health monitoring/telemetry and safe failover
-- [ ] Load, concurrency, and failure-recovery tests
+- [x] Regression tests for concurrent atomic job claims and interrupted-job recovery
+- [ ] Sustained load, multi-worker stress, and failure-recovery acceptance tests
 
 ## Remaining stages
 - [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention
