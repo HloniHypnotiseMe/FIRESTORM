@@ -1,0 +1,293 @@
+"""SQLite-backed durable job state for the local FIRESTORM worker layer.
+
+This store provides persistence and atomic claiming, not a distributed queue or
+multi-tenant authorization boundary. Deployments must protect the database file.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from firestorm.redaction import redact_sensitive_text, redact_url_secrets
+
+
+@dataclass(frozen=True)
+class JobRecord:
+    id: str
+    url: str
+    provider: str | None
+    status: str
+    created_at: str
+    updated_at: str
+    started_at: str | None
+    finished_at: str | None
+    attempts: int
+    result: dict[str, Any] | list[Any] | str | int | float | bool | None
+    error: str | None
+    cancellation_requested: bool
+
+
+class SQLiteJobStore:
+    """Persist job lifecycle transitions in a local SQLite database."""
+
+    def __init__(self, database_path: str | Path):
+        self.database_path = Path(database_path)
+        if str(database_path) == ":memory:":
+            raise ValueError("Use a file-backed SQLite database for durable job storage")
+        self.database_path.parent.mkdir(parents=True, exist_ok=True)
+        self._initialize()
+
+    @staticmethod
+    def _now() -> str:
+        return datetime.now(UTC).isoformat()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.database_path, timeout=10)
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA foreign_keys = ON")
+        return connection
+
+    def _initialize(self) -> None:
+        with self._connect() as connection:
+            connection.execute("PRAGMA journal_mode = WAL")
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS jobs (
+                    id TEXT PRIMARY KEY,
+                    url TEXT NOT NULL,
+                    provider TEXT,
+                    status TEXT NOT NULL CHECK (
+                        status IN ('queued', 'running', 'succeeded', 'failed', 'cancelled')
+                    ),
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    started_at TEXT,
+                    finished_at TEXT,
+                    attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+                    result_json TEXT,
+                    error TEXT,
+                    cancellation_requested INTEGER NOT NULL DEFAULT 0
+                        CHECK (cancellation_requested IN (0, 1))
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_jobs_status_created ON jobs(status, created_at)"
+            )
+        try:
+            os.chmod(self.database_path, 0o600)
+        except OSError:
+            # Windows ACLs are managed by the host; operators must restrict the directory.
+            pass
+
+    @staticmethod
+    def _record(row: sqlite3.Row | None) -> JobRecord | None:
+        if row is None:
+            return None
+        result = json.loads(row["result_json"]) if row["result_json"] is not None else None
+        return JobRecord(
+            id=row["id"],
+            url=row["url"],
+            provider=row["provider"],
+            status=row["status"],
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+            started_at=row["started_at"],
+            finished_at=row["finished_at"],
+            attempts=row["attempts"],
+            result=result,
+            error=row["error"],
+            cancellation_requested=bool(row["cancellation_requested"]),
+        )
+
+    def create_job(self, url: str, provider: str | None = None) -> JobRecord:
+        """Create a queued job; reject URLs that would require persisting secrets."""
+        if not isinstance(url, str) or not url.strip():
+            raise ValueError("A non-empty URL is required")
+        safe_url = redact_url_secrets(url)
+        if safe_url != url:
+            raise ValueError(
+                "URLs containing sensitive query parameters cannot be stored as durable jobs"
+            )
+        job_id = str(uuid.uuid4())
+        now = self._now()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO jobs (
+                    id, url, provider, status, created_at, updated_at
+                ) VALUES (?, ?, ?, 'queued', ?, ?)
+                """,
+                (job_id, url, provider, now, now),
+            )
+            row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        record = self._record(row)
+        assert record is not None
+        return record
+
+    def get_job(self, job_id: str) -> JobRecord | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        return self._record(row)
+
+    def claim_next_job(self) -> JobRecord | None:
+        """Atomically claim one queued job; safe against competing SQLite workers."""
+        now = self._now()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1"
+            ).fetchone()
+            if row is None:
+                connection.commit()
+                return None
+            job_id = row["id"]
+            connection.execute(
+                """
+                UPDATE jobs
+                SET status = 'running', started_at = ?, finished_at = NULL,
+                    updated_at = ?, attempts = attempts + 1, error = NULL
+                WHERE id = ? AND status = 'queued'
+                """,
+                (now, now, job_id),
+            )
+            claimed = connection.execute(
+                "SELECT * FROM jobs WHERE id = ?", (job_id,)
+            ).fetchone()
+            connection.commit()
+        return self._record(claimed)
+
+    def is_cancel_requested(self, job_id: str) -> bool:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT cancellation_requested FROM jobs WHERE id = ?", (job_id,)
+            ).fetchone()
+        return bool(row["cancellation_requested"]) if row else False
+
+    def request_cancel(self, job_id: str) -> bool:
+        """Cancel queued jobs immediately; signal running workers to stop cooperatively."""
+        now = self._now()
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute(
+                "SELECT status FROM jobs WHERE id = ?", (job_id,)
+            ).fetchone()
+            if row is None or row["status"] not in {"queued", "running"}:
+                connection.commit()
+                return False
+            if row["status"] == "queued":
+                connection.execute(
+                    """
+                    UPDATE jobs SET status = 'cancelled', updated_at = ?, finished_at = ?
+                    WHERE id = ? AND status = 'queued'
+                    """,
+                    (now, now, job_id),
+                )
+            else:
+                connection.execute(
+                    """
+                    UPDATE jobs SET cancellation_requested = 1, updated_at = ?
+                    WHERE id = ? AND status = 'running'
+                    """,
+                    (now, job_id),
+                )
+            connection.commit()
+        return True
+
+    def mark_succeeded(self, job_id: str, result: Any) -> JobRecord:
+        """Persist a JSON-compatible result, unless cancellation was requested."""
+        if hasattr(result, "model_dump"):
+            payload = result.model_dump(mode="json")
+        else:
+            payload = result
+        result_json = json.dumps(payload, ensure_ascii=False, default=str)
+        now = self._now()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE jobs
+                SET status = CASE WHEN cancellation_requested = 1
+                                  THEN 'cancelled' ELSE 'succeeded' END,
+                    result_json = CASE WHEN cancellation_requested = 1
+                                       THEN NULL ELSE ? END,
+                    finished_at = ?, updated_at = ?, cancellation_requested = 0
+                WHERE id = ? AND status = 'running'
+                """,
+                (result_json, now, now, job_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError(f"Job '{job_id}' is not running")
+            row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        record = self._record(row)
+        assert record is not None
+        return record
+
+    def mark_failed(self, job_id: str, error: Exception | str) -> JobRecord:
+        """Persist a sanitized failure unless cancellation was requested."""
+        safe_error = redact_sensitive_text(str(error))
+        now = self._now()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE jobs
+                SET status = CASE WHEN cancellation_requested = 1
+                                  THEN 'cancelled' ELSE 'failed' END,
+                    error = CASE WHEN cancellation_requested = 1
+                                 THEN NULL ELSE ? END,
+                    finished_at = ?, updated_at = ?, cancellation_requested = 0
+                WHERE id = ? AND status = 'running'
+                """,
+                (safe_error, now, now, job_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError(f"Job '{job_id}' is not running")
+            row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        record = self._record(row)
+        assert record is not None
+        return record
+
+    def mark_cancelled(self, job_id: str) -> JobRecord:
+        now = self._now()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE jobs
+                SET status = 'cancelled', finished_at = ?, updated_at = ?,
+                    cancellation_requested = 0, result_json = NULL, error = NULL
+                WHERE id = ? AND status = 'running'
+                """,
+                (now, now, job_id),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError(f"Job '{job_id}' is not running")
+            row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+        record = self._record(row)
+        assert record is not None
+        return record
+
+    def recover_interrupted_jobs(self) -> int:
+        """Requeue interrupted work; preserve pending cancellation as cancelled."""
+        now = self._now()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                UPDATE jobs
+                SET status = CASE WHEN cancellation_requested = 1
+                                  THEN 'cancelled' ELSE 'queued' END,
+                    started_at = NULL,
+                    finished_at = CASE WHEN cancellation_requested = 1 THEN ? ELSE NULL END,
+                    error = CASE WHEN cancellation_requested = 1
+                                 THEN NULL ELSE 'Recovered after worker interruption' END,
+                    cancellation_requested = 0,
+                    updated_at = ?
+                WHERE status = 'running'
+                """,
+                (now, now),
+            )
+        return cursor.rowcount
