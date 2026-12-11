@@ -1,5 +1,6 @@
 """Provider-neutral orchestration."""
 import asyncio
+import sqlite3
 import time
 import warnings
 
@@ -76,7 +77,7 @@ class Orchestrator:
                 duration_ms=(time.perf_counter() - started_at) * 1000,
                 error=str(error) if error is not None else None,
             )
-        except Exception:
+        except sqlite3.Error:
             warnings.warn(
                 "Provider health telemetry could not be persisted",
                 RuntimeWarning,
