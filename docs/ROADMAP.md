@@ -30,7 +30,7 @@
 - [x] Explicit recovery routine requeues only explicitly retry-safe providers (HTTPX by default), honours pending cancellation, and fails interrupted remote SDK jobs for manual review rather than risking duplicate charges
 - [x] Continuously polling local worker command with expired-lease reaping and graceful stop-event support; hosted service/API integration remains
 - [x] Per-provider circuit breaker with configurable failure threshold, cooldown, and a single half-open recovery probe
-- [ ] Provider health monitoring/telemetry and safe failover
+- [x] Durable SQLite provider request telemetry (successes, failures, retries, attempts, latency, timestamps, sanitized errors); historical metrics are explicitly separate from process-local circuit-breaker state\n- [ ] Health-aware provider failover (blocked pending retry/idempotency and duplicate-billing review)
 - [x] Regression tests for concurrent atomic job claims and interrupted-job recovery
 - [ ] Sustained load, multi-worker stress, and failure-recovery acceptance tests
 
@@ -52,3 +52,12 @@ These controls currently supervise local SQLite workers. The `jobs work` command
 ## Release rule
 
 A provider is not production-ready until its live integration, policy controls, failure behavior, licensing, and data-handling terms have been reviewed.
+
+
+### Provider telemetry
+
+The `provider_health` table stores aggregate logical-request outcomes and provider-attempt metrics in the same file-backed SQLite database used by jobs. Direct `firestorm scrape` calls and local job workers write to that database; inspect the historical aggregates with `firestorm providers health`. Use the same `--database` path for scraping, workers, and health inspection.
+
+Metrics include request successes/failures/cancellations, transient failures, permanent failures, total provider attempts, retries, accumulated duration, last request/success/failure timestamps, and a redacted last error. Updates are atomic under SQLite. Telemetry writes are best-effort and do not cause an otherwise successful scrape to fail.
+
+These aggregates are historical observations, not live provider availability. Circuit-breaker state remains process-local and is not represented by this command. No automatic provider failover is enabled.
