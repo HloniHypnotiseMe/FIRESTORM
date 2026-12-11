@@ -76,27 +76,33 @@ def test_running_job_cancellation_is_cooperative(tmp_path):
     assert completed.cancellation_requested is False
 
 
-def test_restart_recovery_requeues_work_and_honours_cancellation(tmp_path):
+def test_restart_recovery_only_requeues_explicitly_safe_provider(tmp_path):
     database = tmp_path / "jobs.sqlite3"
     store = SQLiteJobStore(database)
-    first = store.create_job("https://example.com/first")
-    second = store.create_job("https://example.com/second")
-    store.claim_next_job()
-    store.claim_next_job()
-    store.request_cancel(second.id)
+    safe_job = store.create_job("https://example.com/safe", provider="httpx")
+    remote_job = store.create_job("https://example.com/remote", provider="apify")
+    cancelled_job = store.create_job("https://example.com/cancel", provider="httpx")
+
+    claimed_ids = {store.claim_next_job().id for _ in range(3)}
+    assert claimed_ids == {safe_job.id, remote_job.id, cancelled_job.id}
+    store.request_cancel(cancelled_job.id)
 
     restarted_store = SQLiteJobStore(database)
     recovered_count = restarted_store.recover_interrupted_jobs()
 
-    assert recovered_count == 2
-    recovered_first = restarted_store.get_job(first.id)
-    recovered_second = restarted_store.get_job(second.id)
-    assert recovered_first is not None
-    assert recovered_first.status == "queued"
-    assert recovered_first.started_at is None
-    assert recovered_first.error == "Recovered after worker interruption"
-    assert recovered_second is not None
-    assert recovered_second.status == "cancelled"
+    assert recovered_count == 3
+    recovered_safe = restarted_store.get_job(safe_job.id)
+    recovered_remote = restarted_store.get_job(remote_job.id)
+    recovered_cancelled = restarted_store.get_job(cancelled_job.id)
+    assert recovered_safe is not None
+    assert recovered_safe.status == "queued"
+    assert recovered_safe.started_at is None
+    assert recovered_safe.error == "Recovered after worker interruption"
+    assert recovered_remote is not None
+    assert recovered_remote.status == "failed"
+    assert "manual review" in recovered_remote.error
+    assert recovered_cancelled is not None
+    assert recovered_cancelled.status == "cancelled"
 
 
 def test_durable_jobs_reject_secret_query_parameters(tmp_path):
