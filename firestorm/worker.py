@@ -34,7 +34,7 @@ class JobWorker:
             # Leave the row running. Startup recovery will requeue only providers
             # explicitly declared retry-safe and fail closed for remote SDK jobs.
             raise
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - persist ordinary provider failures at the job boundary.
             return self.store.mark_failed(job.id, exc)
 
         if self.store.is_cancel_requested(job.id):
