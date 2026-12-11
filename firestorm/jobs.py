@@ -311,7 +311,7 @@ class SQLiteJobStore:
                     updated_at = ?
                 WHERE status = 'running'
                 """,
-                (*safe_providers, *safe_providers, *safe_providers, now, now)
+                (*safe_providers, *safe_providers, now, *safe_providers, now)
                 if safe_providers
                 else (now, now),
             )
