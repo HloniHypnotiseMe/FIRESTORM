@@ -271,23 +271,49 @@ class SQLiteJobStore:
         assert record is not None
         return record
 
-    def recover_interrupted_jobs(self) -> int:
-        """Requeue interrupted work; preserve pending cancellation as cancelled."""
+    def recover_interrupted_jobs(
+        self, retry_safe_providers: tuple[str, ...] = ("httpx",)
+    ) -> int:
+        """Recover only explicitly retry-safe providers; fail closed for remote jobs.
+
+        Remote SDK jobs may continue or incur charges after a local worker disappears.
+        They are marked failed for operator review instead of being submitted twice.
+        """
         now = self._now()
+        safe_providers = tuple(retry_safe_providers)
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if safe_providers:
+                placeholders = ", ".join("?" for _ in safe_providers)
+                safe_condition = f"provider IN ({placeholders})"
+                params: tuple[Any, ...] = (*safe_providers, now, now)
+            else:
+                safe_condition = "0"
+                params = (now, now)
             cursor = connection.execute(
-                """
+                f"""
                 UPDATE jobs
-                SET status = CASE WHEN cancellation_requested = 1
-                                  THEN 'cancelled' ELSE 'queued' END,
+                SET status = CASE
+                        WHEN cancellation_requested = 1 THEN 'cancelled'
+                        WHEN {safe_condition} THEN 'queued'
+                        ELSE 'failed'
+                    END,
                     started_at = NULL,
-                    finished_at = CASE WHEN cancellation_requested = 1 THEN ? ELSE NULL END,
-                    error = CASE WHEN cancellation_requested = 1
-                                 THEN NULL ELSE 'Recovered after worker interruption' END,
+                    finished_at = CASE
+                        WHEN cancellation_requested = 1 OR NOT ({safe_condition})
+                        THEN ? ELSE NULL
+                    END,
+                    error = CASE
+                        WHEN cancellation_requested = 1 THEN NULL
+                        WHEN {safe_condition}
+                        THEN 'Recovered after worker interruption'
+                        ELSE 'Interrupted remote job requires manual review; not resubmitted'
+                    END,
                     cancellation_requested = 0,
                     updated_at = ?
                 WHERE status = 'running'
                 """,
-                (now, now),
+                (*safe_providers, *params),
             )
+            connection.commit()
         return cursor.rowcount
