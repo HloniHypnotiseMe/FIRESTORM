@@ -5,7 +5,7 @@ import pytest
 from firestorm.models import ScrapeResult
 from firestorm.orchestrator import Orchestrator
 from firestorm.provider_health import ProviderHealthStore
-from firestorm.reliability import RetryPolicy, RetryableProviderError
+from firestorm.reliability import RetryableProviderError, RetryPolicy
 
 
 def test_provider_metrics_persist_across_store_restarts(tmp_path):
