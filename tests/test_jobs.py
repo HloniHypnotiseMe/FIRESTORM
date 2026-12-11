@@ -100,6 +100,9 @@ def test_restart_recovery_only_requeues_explicitly_safe_provider(tmp_path):
     assert recovered_safe.status == "queued"
     assert recovered_safe.started_at is None
     assert recovered_safe.error == "Recovered after worker interruption"
+    assert recovered_safe.worker_id is None
+    assert recovered_safe.heartbeat_at is None
+    assert recovered_safe.lease_expires_at is None
     assert recovered_remote is not None
     assert recovered_remote.status == "failed"
     assert "manual review" in recovered_remote.error
