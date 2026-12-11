@@ -5,6 +5,7 @@ multi-tenant authorization boundary. Deployments must protect the database file.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import os
 import sqlite3
@@ -57,8 +58,18 @@ class SQLiteJobStore:
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
 
+    @contextmanager
+    def _connection(self):
+        """Commit or roll back each operation, then always release its file handle."""
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
+
     def _initialize(self) -> None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("PRAGMA journal_mode = WAL")
             connection.execute(
                 """
@@ -142,7 +153,7 @@ class SQLiteJobStore:
             )
         job_id = str(uuid.uuid4())
         now = self._now()
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute(
                 """
                 INSERT INTO jobs (
@@ -157,7 +168,7 @@ class SQLiteJobStore:
         return record
 
     def get_job(self, job_id: str) -> JobRecord | None:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         return self._record(row)
 
@@ -173,7 +184,7 @@ class SQLiteJobStore:
         expires = datetime.fromtimestamp(
             now_dt.timestamp() + lease_seconds, UTC
         ).isoformat()
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT id FROM jobs WHERE status = 'queued' ORDER BY created_at, id LIMIT 1"
@@ -211,7 +222,7 @@ class SQLiteJobStore:
         expires = datetime.fromtimestamp(
             now_dt.timestamp() + lease_seconds, UTC
         ).isoformat()
-        with self._connect() as connection:
+        with self._connection() as connection:
             cursor = connection.execute(
                 """
                 UPDATE jobs SET heartbeat_at = ?, lease_expires_at = ?, updated_at = ?
@@ -228,7 +239,7 @@ class SQLiteJobStore:
         """Reap expired leases; remote-provider jobs fail closed for manual review."""
         now = self._now()
         safe = tuple(retry_safe_providers)
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             rows = connection.execute(
                 "SELECT id, provider, cancellation_requested FROM jobs "
@@ -260,7 +271,7 @@ class SQLiteJobStore:
         return len(rows)
 
     def is_cancel_requested(self, job_id: str) -> bool:
-        with self._connect() as connection:
+        with self._connection() as connection:
             row = connection.execute(
                 "SELECT cancellation_requested FROM jobs WHERE id = ?", (job_id,)
             ).fetchone()
@@ -269,7 +280,7 @@ class SQLiteJobStore:
     def request_cancel(self, job_id: str) -> bool:
         """Cancel queued jobs immediately; signal running workers to stop cooperatively."""
         now = self._now()
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
                 "SELECT status FROM jobs WHERE id = ?", (job_id,)
@@ -307,7 +318,7 @@ class SQLiteJobStore:
             payload = result
         result_json = json.dumps(payload, ensure_ascii=False, default=str)
         now = self._now()
-        with self._connect() as connection:
+        with self._connection() as connection:
             cursor = connection.execute(
                 """
                 UPDATE jobs
@@ -336,7 +347,7 @@ class SQLiteJobStore:
         """Persist a sanitized failure unless cancellation was requested."""
         safe_error = redact_sensitive_text(str(error))
         now = self._now()
-        with self._connect() as connection:
+        with self._connection() as connection:
             cursor = connection.execute(
                 """
                 UPDATE jobs
@@ -363,7 +374,7 @@ class SQLiteJobStore:
         lease_version: int | None = None,
     ) -> JobRecord:
         now = self._now()
-        with self._connect() as connection:
+        with self._connection() as connection:
             cursor = connection.execute(
                 """
                 UPDATE jobs
@@ -392,7 +403,7 @@ class SQLiteJobStore:
         """
         now = self._now()
         safe_providers = tuple(retry_safe_providers)
-        with self._connect() as connection:
+        with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             if safe_providers:
                 placeholders = ", ".join("?" for _ in safe_providers)
