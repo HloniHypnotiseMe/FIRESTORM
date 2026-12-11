@@ -10,3 +10,10 @@ venv/
 dist/
 build/
 *.egg-info/
+
+# Local durable job stores and SQLite sidecar files
+*.sqlite
+*.sqlite3
+*.db
+*-wal
+*-shm
