@@ -93,7 +93,6 @@ def test_worker_rejects_non_positive_drain_limit(tmp_path):
         asyncio.run(worker.run_until_empty(max_jobs=0))
 
 
-
 @pytest.mark.asyncio
 async def test_continuous_worker_processes_jobs_up_to_limit(tmp_path):
     store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
@@ -134,3 +133,62 @@ async def test_continuous_worker_validates_poll_interval(tmp_path):
 
     with pytest.raises(ValueError, match="poll_interval"):
         await worker.run_forever(poll_interval=0)
+
+
+@pytest.mark.asyncio
+async def test_multiple_workers_process_shared_queue_without_duplicate_claims(tmp_path):
+    import asyncio
+
+    database = tmp_path / "shared-jobs.sqlite3"
+    expected_urls = {
+        f"https://example.com/item/{index}" for index in range(48)
+    }
+    for url in expected_urls:
+        SQLiteJobStore(database).create_job(url, provider="httpx")
+
+    observed_calls = []
+
+    class YieldingOrchestrator:
+        async def scrape(self, url, provider=None):
+            # Yield to let other worker tasks claim and execute jobs concurrently.
+            await asyncio.sleep(0.001)
+            observed_calls.append(url)
+            return ScrapeResult(
+                requested_url=url,
+                final_url=url,
+                provider=provider or "fake",
+                text="ok",
+            )
+
+    workers = [
+        JobWorker(
+            SQLiteJobStore(database),
+            YieldingOrchestrator(),
+            worker_id=f"load-worker-{index}",
+        )
+        for index in range(8)
+    ]
+
+    results = await asyncio.gather(
+        *(worker.run_until_empty() for worker in workers)
+    )
+
+    completed = [
+        job
+        for job in (
+            SQLiteJobStore(database).get_job(job_id)
+            for job_id in (
+                record.id
+                for worker_results in results
+                for record in worker_results
+            )
+        )
+        if job is not None
+    ]
+
+    assert len(completed) == len(expected_urls)
+    assert all(job.status == "succeeded" for job in completed)
+    assert all(job.attempts == 1 for job in completed)
+    assert len(observed_calls) == len(expected_urls)
+    assert len(set(observed_calls)) == len(expected_urls)
+    assert set(observed_calls) == expected_urls
