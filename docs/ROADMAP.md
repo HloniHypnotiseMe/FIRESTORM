@@ -25,7 +25,10 @@
 - [x] Bounded exponential retries for explicitly classified transient HTTPX transport failures and HTTP 408, 425, 429, and 5xx responses
 - [x] Retry attempts consume the per-host request budget; backoff releases the concurrency slot
 - [ ] Provider-specific retry classification for remote SDKs after idempotency, duplicate-job, and billing behavior is verified
-- [ ] Durable queues, job tracking, cancellation, and recovery
+- [x] SQLite job persistence with atomic claims, lifecycle states, timestamps, attempt counts, JSON result persistence, sanitized errors, and cooperative cancellation flags
+- [x] Worker bridge executes persisted jobs through the orchestrator and records succeeded/failed/cancelled outcomes
+- [x] Startup recovery requeues only explicitly retry-safe providers (HTTPX by default), honours pending cancellation, and fails interrupted remote SDK jobs for manual review rather than risking duplicate charges
+- [ ] Worker supervision, heartbeats/leases, and integration into a long-running service or API
 - [ ] Provider health checks, circuit breaking, and safe failover
 - [ ] Load, concurrency, and failure-recovery tests
 
