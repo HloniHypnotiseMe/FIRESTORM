@@ -28,7 +28,7 @@
 - [x] SQLite job persistence with atomic claims, lifecycle states, timestamps, attempt counts, JSON result persistence, sanitized errors, and cooperative cancellation flags
 - [x] Worker bridge executes persisted jobs through the orchestrator and records succeeded/failed/cancelled outcomes
 - [x] Explicit recovery routine requeues only explicitly retry-safe providers (HTTPX by default), honours pending cancellation, and fails interrupted remote SDK jobs for manual review rather than risking duplicate charges
-- [ ] Worker supervision integrated into a long-running service or API (renewable SQLite leases, heartbeats, fencing, and expired-lease reaping are implemented; service integration remains)
+- [x] Continuously polling local worker command with expired-lease reaping and graceful stop-event support; hosted service/API integration remains
 - [x] Per-provider circuit breaker with configurable failure threshold, cooldown, and a single half-open recovery probe
 - [ ] Provider health monitoring/telemetry and safe failover
 - [x] Regression tests for concurrent atomic job claims and interrupted-job recovery
@@ -39,9 +39,9 @@
 
 Each local worker claims a job with a unique worker identity, a renewable lease, and a monotonically increasing lease version (fencing token). Heartbeats extend only an unexpired lease held by the same worker. Terminal writes from an expired or superseded worker are rejected. Existing SQLite databases are upgraded additively when opened.
 
-Run `firestorm jobs reap` to recover expired leases. Only explicitly retry-safe providers (HTTPX by default) are requeued; expired remote-provider jobs fail for manual review to avoid duplicate upstream work or charges. The older `firestorm jobs recover` command remains an offline recovery operation for legacy/interrupted running rows and must only be used after all previous worker processes have stopped.
+Run `firestorm jobs work` to keep a local worker polling for queued jobs; stop it with Ctrl+C. Use `--poll-interval` to tune idle polling and `--max-jobs` for a bounded worker session. The worker reaps expired leases between jobs. Run `firestorm jobs reap` to recover expired leases manually. Only explicitly retry-safe providers (HTTPX by default) are requeued; expired remote-provider jobs fail for manual review to avoid duplicate upstream work or charges. The older `firestorm jobs recover` command remains an offline recovery operation for legacy/interrupted running rows and must only be used after all previous worker processes have stopped.
 
-These controls currently supervise local SQLite workers. They do not yet provide a hosted, continuously supervised API service or distributed database-backed coordination across hosts.
+These controls currently supervise local SQLite workers. The `jobs work` command is a foreground process, not an operating-system service manager: production deployments still need process supervision, health monitoring, and distributed database-backed coordination before multi-host operation.
 
 ## Remaining stages
 - [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention
