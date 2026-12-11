@@ -98,6 +98,23 @@ def run_jobs(
     print(json.dumps([asdict(job) for job in completed], indent=2, ensure_ascii=False))
 
 
+@jobs_app.command("work")
+def work_jobs(
+    poll_interval: float = typer.Option(
+        5.0, min=0.1, help="Seconds to wait between empty-queue polls"
+    ),
+    max_jobs: int | None = typer.Option(None, min=1, help="Stop after processing this many jobs"),
+    database: Path = DATABASE_OPTION,
+):
+    """Continuously process queued jobs and reap expired worker leases."""
+    store = SQLiteJobStore(database)
+    worker = JobWorker(store, Orchestrator.from_settings(Settings.from_env()))
+    processed = asyncio.run(
+        worker.run_forever(poll_interval=poll_interval, max_jobs=max_jobs)
+    )
+    print(f"Worker stopped after processing {processed} job(s)")
+
+
 @jobs_app.command("reap")
 def reap_expired_jobs(
     database: Path = DATABASE_OPTION,
