@@ -29,7 +29,8 @@
 - [x] Worker bridge executes persisted jobs through the orchestrator and records succeeded/failed/cancelled outcomes
 - [x] Explicit recovery routine requeues only explicitly retry-safe providers (HTTPX by default), honours pending cancellation, and fails interrupted remote SDK jobs for manual review rather than risking duplicate charges
 - [ ] Worker supervision, heartbeats/leases, and integration into a long-running service or API
-- [ ] Provider health checks, circuit breaking, and safe failover
+- [x] Per-provider circuit breaker with configurable failure threshold, cooldown, and a single half-open recovery probe
+- [ ] Provider health monitoring/telemetry and safe failover
 - [ ] Load, concurrency, and failure-recovery tests
 
 ## Remaining stages
