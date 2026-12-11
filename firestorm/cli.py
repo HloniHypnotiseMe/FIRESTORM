@@ -98,6 +98,15 @@ def run_jobs(
     print(json.dumps([asdict(job) for job in completed], indent=2, ensure_ascii=False))
 
 
+@jobs_app.command("reap")
+def reap_expired_jobs(
+    database: Path = DATABASE_OPTION,
+):
+    """Recover only jobs whose renewable worker lease has expired."""
+    recovered = SQLiteJobStore(database).recover_expired_jobs()
+    print(f"Reaped {recovered} expired job lease(s)")
+
+
 @jobs_app.command("recover")
 def recover_jobs(
     database: Path = DATABASE_OPTION,
