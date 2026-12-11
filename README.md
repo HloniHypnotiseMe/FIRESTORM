@@ -66,7 +66,7 @@ The SQLite job store is a local persistence component, not a hosted queue servic
 
 ## Status
 
-The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Stage 2 now includes bounded HTTPX retries and a SQLite job store/worker bridge. Worker supervision, heartbeat/lease handling, API/CLI job submission and retrieval, provider health/failover, and load testing remain open. Authentication, per-customer authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, and production deployment remain release gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
+The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Stage 2 now includes bounded HTTPX retries and a SQLite job store/worker bridge. Worker supervision, heartbeat/lease handling, hosted API job submission/retrieval, provider health telemetry, safe failover, and sustained load testing remain open. Authentication, per-customer authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, and production deployment remain release gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
