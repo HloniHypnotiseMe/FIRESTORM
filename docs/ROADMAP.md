@@ -34,7 +34,7 @@
 - [x] Provider execution/retry/recovery safety audit documented in [provider matrix](PROVIDER-MATRIX.md)
 - [ ] Health-aware provider failover (blocked pending verified idempotency, duplicate-work/billing behaviour, customer authorization, and equivalent-policy checks)
 - [x] Regression tests for concurrent atomic job claims and interrupted-job recovery
-- [ ] Sustained load, multi-worker stress, and failure-recovery acceptance tests
+- [ ] Sustained-load acceptance (bounded 200-job/eight-worker concurrency and end-to-end HTTPX worker-crash recovery regressions added; long-duration load profiling remains pending)
 
 ### Worker lease operations
 
