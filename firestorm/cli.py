@@ -10,21 +10,34 @@ from rich import print
 from firestorm.config import Settings
 from firestorm.jobs import SQLiteJobStore
 from firestorm.orchestrator import Orchestrator
+from firestorm.provider_health import ProviderHealthStore
 from firestorm.worker import JobWorker
 
 app = typer.Typer(help="FIRESTORM web intelligence")
 jobs_app = typer.Typer(help="Submit and manage durable local scraping jobs")
+providers_app = typer.Typer(
+    help="Inspect configured providers and their historical health telemetry",
+    invoke_without_command=True,
+)
 app.add_typer(jobs_app, name="jobs")
+app.add_typer(providers_app, name="providers")
 
 DEFAULT_JOB_DATABASE = Path("data/firestorm_jobs.sqlite3")
 DATABASE_OPTION = typer.Option(
-    DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
+    DEFAULT_JOB_DATABASE, "--database", help="SQLite job and provider telemetry database path"
 )
 
 
-@app.command()
-def providers():
+def _engine(database: Path) -> Orchestrator:
+    health_store = ProviderHealthStore(database)
+    return Orchestrator.from_settings(Settings.from_env(), health_store=health_store)
+
+
+@providers_app.callback(invoke_without_command=True)
+def providers(ctx: typer.Context):
     """List enabled providers."""
+    if ctx.invoked_subcommand is not None:
+        return
     engine = Orchestrator.from_settings(Settings.from_env())
     for name in engine.available_providers():
         print(f"[green]•[/green] {name}")
@@ -32,14 +45,29 @@ def providers():
         print("[yellow]No providers enabled[/yellow]")
 
 
+@providers_app.command("health")
+def provider_health(database: Path = DATABASE_OPTION):
+    """Show durable historical provider request metrics (not live circuit state)."""
+    records = ProviderHealthStore(database).list_health()
+    if not records:
+        print("[yellow]No provider telemetry recorded yet[/yellow]")
+        return
+    print(json.dumps([record.as_dict() for record in records], indent=2, ensure_ascii=False))
+    print(
+        "[dim]Historical SQLite metrics only. Circuit-breaker state remains local "
+        "to each running process.[/dim]"
+    )
+
+
 @app.command()
 def scrape(
     url: str,
     provider: str = typer.Option(None, help="Explicit provider name"),
     json_output: bool = typer.Option(False, "--json", help="Print normalized JSON"),
+    database: Path = DATABASE_OPTION,
 ):
     """Collect one authorized public page."""
-    result = asyncio.run(Orchestrator.from_settings(Settings.from_env()).scrape(url, provider))
+    result = asyncio.run(_engine(database).scrape(url, provider))
     if json_output:
         print(json.dumps(result.model_dump(mode="json"), indent=2))
     else:
@@ -93,7 +121,7 @@ def run_jobs(
 ):
     """Drain queued jobs using the configured local providers."""
     store = SQLiteJobStore(database)
-    worker = JobWorker(store, Orchestrator.from_settings(Settings.from_env()))
+    worker = JobWorker(store, _engine(database))
     completed = asyncio.run(worker.run_until_empty(max_jobs=max_jobs))
     print(json.dumps([asdict(job) for job in completed], indent=2, ensure_ascii=False))
 
@@ -108,7 +136,7 @@ def work_jobs(
 ):
     """Continuously process queued jobs and reap expired worker leases."""
     store = SQLiteJobStore(database)
-    worker = JobWorker(store, Orchestrator.from_settings(Settings.from_env()))
+    worker = JobWorker(store, _engine(database))
     processed = asyncio.run(
         worker.run_forever(poll_interval=poll_interval, max_jobs=max_jobs)
     )
