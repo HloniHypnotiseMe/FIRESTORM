@@ -21,7 +21,9 @@ FIRESTORM coordinates compliant public-web collection through interchangeable pr
 - Shared URL/DNS preflight, HTTPX connection pinning, and redirect rejection.
 - Configurable URL length bounds, per-host rolling request budgets, and per-host concurrency caps (in-process).
 - Bounded exponential retries for explicitly transient HTTPX failures; retries are individually rate-budgeted.
-- Unit tests for provider routing, retry behavior, and target-policy checks; live provider integration tests remain pending.
+- SQLite-backed durable job records, atomic queued-job claims, persisted results, failure states, cooperative cancellation, and provider-aware restart recovery.
+- `JobWorker` bridge to execute persisted jobs through the existing orchestrator.
+- Unit tests for provider routing, retries, job persistence/recovery, worker execution, and target-policy checks; live provider integration tests remain pending.
 
 ## Quick start
 
@@ -40,9 +42,11 @@ Copy `.env.example` to `.env` and add only the provider keys you intend to use. 
 
 Retry defaults: two retries after the initial HTTPX attempt, with a 0.5-second exponential backoff base. Configure using `FIRESTORM_MAX_RETRIES` and `FIRESTORM_RETRY_BACKOFF_SECONDS`. Remote SDK retries remain disabled pending idempotency and billing review.
 
+The SQLite job store is a local persistence component, not a hosted queue service. Applications must supply a file path, protect the database and its parent directory, and define retention for stored scrape results. Running-job cancellation is cooperative: an in-flight provider call is allowed to finish or time out, and its result is discarded. After interruption, only explicitly retry-safe providers (HTTPX by default) are requeued; interrupted remote SDK jobs are failed for manual review to avoid duplicate work or charges.
+
 ## Status
 
-The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Stage 2 retry handling has started; durable queues, job tracking, provider health/failover, and load testing remain open. Authentication, per-customer authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, persistence, and production deployment remain follow-up gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
+The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Stage 2 now includes bounded HTTPX retries and a SQLite job store/worker bridge. Worker supervision, heartbeat/lease handling, API/CLI job submission and retrieval, provider health/failover, and load testing remain open. Authentication, per-customer authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, and production deployment remain release gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
