@@ -4,7 +4,7 @@
 
 This baseline is for the FIRESTORM production deployment on Contabo Cloud VPS 8 (Node 01), using Docker Compose, Caddy for inbound HTTPS, Cloudflare for DNS/proxy, and private PostgreSQL where persistence is required.
 
-The current repository is a local CLI/Python library. It does not yet contain a network API service or production Compose stack. These controls are deployment acceptance requirements; they are not considered active merely because this document exists.
+The current repository is a local CLI/Python library. It does not yet contain a network API service or production Compose stack. SQLite is currently a local job-persistence component only; the production shared-state design remains private PostgreSQL with migrations, access controls, backups, and tested recovery. Do not expose the SQLite file or treat it as the multi-tenant production database. These controls are deployment acceptance requirements; they are not considered active merely because this document exists.
 
 ## Network boundaries
 
