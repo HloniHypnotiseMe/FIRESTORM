@@ -62,7 +62,7 @@ class JobWorker:
             except asyncio.CancelledError:
                 # Leave the leased row for expiry recovery; remote work may still continue.
                 raise
-            except Exception as exc:  # noqa: BLE001 - persist provider failures at job boundary.
+            except Exception as exc:
                 stop.set()
                 await heartbeat
                 if lease_lost.is_set():
