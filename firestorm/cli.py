@@ -1,14 +1,22 @@
 """Command-line interface."""
 import asyncio
 import json
+from dataclasses import asdict
+from pathlib import Path
 
 import typer
 from rich import print
 
 from firestorm.config import Settings
+from firestorm.jobs import SQLiteJobStore
 from firestorm.orchestrator import Orchestrator
+from firestorm.worker import JobWorker
 
 app = typer.Typer(help="FIRESTORM web intelligence")
+jobs_app = typer.Typer(help="Submit and manage durable local scraping jobs")
+app.add_typer(jobs_app, name="jobs")
+
+DEFAULT_JOB_DATABASE = Path("data/firestorm_jobs.sqlite3")
 
 
 @app.command()
@@ -35,6 +43,75 @@ def scrape(
         print(f"[bold]{result.title or result.final_url}[/bold]")
         print(f"Provider: {result.provider} | HTTP: {result.status_code}")
         print(result.text[:1200])
+
+
+@jobs_app.command("submit")
+def submit_job(
+    url: str,
+    provider: str = typer.Option(None, help="Explicit provider name"),
+    database: Path = typer.Option(
+        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
+    ),
+):
+    """Persist a scraping job for the local worker."""
+    job = SQLiteJobStore(database).create_job(url, provider)
+    print(f"Job ID: {job.id}")
+    print(f"Status: {job.status}")
+
+
+@jobs_app.command("get")
+def get_job(
+    job_id: str,
+    database: Path = typer.Option(
+        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
+    ),
+):
+    """Retrieve one job and its persisted result."""
+    job = SQLiteJobStore(database).get_job(job_id)
+    if job is None:
+        print("[red]Job not found[/red]")
+        raise typer.Exit(code=1)
+    print(json.dumps(asdict(job), indent=2, ensure_ascii=False))
+
+
+@jobs_app.command("cancel")
+def cancel_job(
+    job_id: str,
+    database: Path = typer.Option(
+        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
+    ),
+):
+    """Cancel queued work or request cooperative cancellation of running work."""
+    cancelled = SQLiteJobStore(database).request_cancel(job_id)
+    if cancelled:
+        print(f"[yellow]Cancellation accepted for {job_id}[/yellow]")
+    else:
+        print(f"[dim]Job {job_id} was not found or is already terminal[/dim]")
+
+
+@jobs_app.command("run")
+def run_jobs(
+    max_jobs: int | None = typer.Option(None, min=1, help="Maximum jobs to process"),
+    database: Path = typer.Option(
+        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
+    ),
+):
+    """Drain queued jobs using the configured local providers."""
+    store = SQLiteJobStore(database)
+    worker = JobWorker(store, Orchestrator.from_settings(Settings.from_env()))
+    completed = asyncio.run(worker.run_until_empty(max_jobs=max_jobs))
+    print(json.dumps([asdict(job) for job in completed], indent=2, ensure_ascii=False))
+
+
+@jobs_app.command("recover")
+def recover_jobs(
+    database: Path = typer.Option(
+        DEFAULT_JOB_DATABASE, "--database", help="SQLite job database path"
+    ),
+):
+    """Recover after confirming every previous worker process has stopped."""
+    recovered = SQLiteJobStore(database).recover_interrupted_jobs()
+    print(f"Recovered {recovered} interrupted job(s)")
 
 
 if __name__ == "__main__":
