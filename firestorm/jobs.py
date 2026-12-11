@@ -286,10 +286,8 @@ class SQLiteJobStore:
             if safe_providers:
                 placeholders = ", ".join("?" for _ in safe_providers)
                 safe_condition = f"provider IN ({placeholders})"
-                params: tuple[Any, ...] = (*safe_providers, now, now)
             else:
                 safe_condition = "0"
-                params = (now, now)
             cursor = connection.execute(
                 f"""
                 UPDATE jobs
