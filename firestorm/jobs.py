@@ -419,6 +419,9 @@ class SQLiteJobStore:
                         ELSE 'Interrupted remote job requires manual review; not resubmitted'
                     END,
                     cancellation_requested = 0,
+                    worker_id = NULL,
+                    heartbeat_at = NULL,
+                    lease_expires_at = NULL,
                     updated_at = ?
                 WHERE status = 'running'
                 """,
