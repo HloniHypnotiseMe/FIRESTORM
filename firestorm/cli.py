@@ -29,8 +29,9 @@ DATABASE_OPTION = typer.Option(
 
 
 def _engine(database: Path) -> Orchestrator:
-    health_store = ProviderHealthStore(database)
-    return Orchestrator.from_settings(Settings.from_env(), health_store=health_store)
+    engine = Orchestrator.from_settings(Settings.from_env())
+    engine.health_store = ProviderHealthStore(database)
+    return engine
 
 
 @providers_app.callback(invoke_without_command=True)
