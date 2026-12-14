@@ -1,4 +1,4 @@
-"""Opt-in integration tests for the PostgreSQL schema and tenant RLS policy."""
+"""Opt-in integration tests for PostgreSQL schema and runtime primitives."""
 from __future__ import annotations
 
 import os
@@ -7,11 +7,23 @@ import uuid
 import pytest
 
 DATABASE_URL = os.getenv("FIRESTORM_TEST_POSTGRES_URL")
+
+
 def test_migration_files_are_numbered_and_sorted():
     from firestorm.postgres_migrations import migration_files
 
     files = migration_files()
     assert [path.name for _, path in files] == ["0001_initial_shared_schema.sql"]
+
+
+def test_tenant_transaction_rejects_missing_identity():
+    from firestorm.postgres import tenant_transaction
+
+    with (
+        pytest.raises(ValueError, match="authenticated tenant_id"),
+        tenant_transaction(object(), ""),
+    ):
+        pass
 
 
 @pytest.mark.skipif(
@@ -20,6 +32,7 @@ def test_migration_files_are_numbered_and_sorted():
 def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
     import psycopg
 
+    from firestorm.postgres import tenant_transaction
     from firestorm.postgres_migrations import apply_migrations
 
     first_run = apply_migrations(DATABASE_URL)
@@ -27,22 +40,16 @@ def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
     assert apply_migrations(DATABASE_URL) == []
 
     suffix = uuid.uuid4().hex
-    tenant_a = f"test-a-{suffix}"
-    tenant_b = f"test-b-{suffix}"
-    job_a = f"job-a-{suffix}"
-    job_b = f"job-b-{suffix}"
+    tenant_a, tenant_b = f"test-a-{suffix}", f"test-b-{suffix}"
+    job_a, job_b = f"job-a-{suffix}", f"job-b-{suffix}"
 
     with psycopg.connect(DATABASE_URL) as connection:
         role_exists = connection.execute(
             "SELECT 1 FROM pg_roles WHERE rolname = 'firestorm_test_runtime'"
         ).fetchone()
         if not role_exists:
-            connection.execute(
-                "CREATE ROLE firestorm_test_runtime NOLOGIN NOBYPASSRLS"
-            )
-        connection.execute(
-            "GRANT USAGE ON SCHEMA public TO firestorm_test_runtime"
-        )
+            connection.execute("CREATE ROLE firestorm_test_runtime NOLOGIN NOBYPASSRLS")
+        connection.execute("GRANT USAGE ON SCHEMA public TO firestorm_test_runtime")
         connection.execute(
             "GRANT SELECT, INSERT, UPDATE, DELETE ON tenants, jobs, api_keys "
             "TO firestorm_test_runtime"
@@ -68,10 +75,8 @@ def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
             psycopg.connect(DATABASE_URL) as tenant_connection,
             tenant_connection.transaction(),
         ):
-                tenant_connection.execute("SET LOCAL ROLE firestorm_test_runtime")
-                tenant_connection.execute(
-                    "SELECT set_config('firestorm.tenant_id', %s, TRUE)", (tenant_id,)
-                )
+            tenant_connection.execute("SET LOCAL ROLE firestorm_test_runtime")
+            with tenant_transaction(tenant_connection, tenant_id):
                 visible = tenant_connection.execute(
                     "SELECT id FROM jobs ORDER BY id"
                 ).fetchall()
