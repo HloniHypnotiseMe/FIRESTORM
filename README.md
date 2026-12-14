@@ -23,7 +23,7 @@ FIRESTORM coordinates compliant public-web collection through interchangeable pr
 - Bounded exponential retries for explicitly transient HTTPX failures; retries are individually rate-budgeted.
 - Per-provider circuit breakers open after repeated exhausted transient failures, permit one half-open recovery probe, and fail closed without silently switching providers.
 - SQLite-backed durable job records, atomic queued-job claims, persisted results, failure states, cooperative cancellation, and provider-aware restart recovery.
-- Tenant registry and API-key credential primitives with hashed secrets, one-time key display, explicit scopes, expiry, and revocation; no customer-facing HTTP API is exposed yet.
+- Tenant registry, hashed API-key credentials, and authenticated customer job service. The FastAPI HTTP adapter exposes scoped job submission, listing, retrieval, and cancellation.
 - `JobWorker` bridge to execute persisted jobs through the existing orchestrator.
 - Unit tests for provider routing, retries, job persistence/recovery, worker execution, and target-policy checks; live provider integration tests remain pending.
 
@@ -36,6 +36,9 @@ python -m venv .venv
 pip install -e ".[dev]"
 firestorm providers
 firestorm scrape https://example.com
+
+# Start the local authenticated API (loopback only by default)
+firestorm serve --database data/firestorm_jobs.sqlite3
 ```
 
 ## Durable job CLI
@@ -67,7 +70,7 @@ The SQLite job store is a local persistence component, not a hosted queue servic
 
 ## Status
 
-The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Stage 2 now includes bounded HTTPX retries and a SQLite job store/worker bridge. Worker supervision, heartbeat/lease handling, hosted API job submission/retrieval, provider health telemetry, safe failover, and sustained load testing remain open. HTTP authentication enforcement, per-customer API authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, and production deployment remain release gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
+The local authenticated HTTP API now supports customer job submission, listing, retrieval, and cancellation with bearer-key scopes and tenant isolation. Run it with `firestorm serve`; it binds to 127.0.0.1 by default. This is an integration milestone, not production launch approval: SQLite remains local-only, and shared PostgreSQL, distributed quotas, deployment egress controls, HTTPS/reverse-proxy hardening, governance, monitoring, and operational acceptance remain release gates. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
