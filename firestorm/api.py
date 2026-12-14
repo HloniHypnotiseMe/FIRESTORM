@@ -1,7 +1,6 @@
 """Authenticated HTTP API for customer-facing FIRESTORM job operations."""
 from __future__ import annotations
 
-import json
 import uuid
 from dataclasses import asdict
 from pathlib import Path
