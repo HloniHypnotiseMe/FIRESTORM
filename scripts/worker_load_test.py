@@ -10,7 +10,13 @@ import asyncio
 import json
 import tempfile
 import time
+import sys
 from pathlib import Path
+
+# Allow direct execution from a source checkout without requiring an editable install.
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
 
 from firestorm.jobs import SQLiteJobStore
 from firestorm.models import ScrapeResult
