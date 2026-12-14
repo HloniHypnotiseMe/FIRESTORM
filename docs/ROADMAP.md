@@ -53,6 +53,18 @@ Run `python scripts/worker_load_test.py --jobs 1000 --workers 8 --delay-ms 1` fo
 
 `TenantJobService` enforces `jobs:write`, `jobs:read`, and `jobs:cancel`; the FastAPI adapter exposes `POST /v1/jobs`, `GET /v1/jobs`, `GET /v1/jobs/{id}`, and `DELETE /v1/jobs/{id}`. Every customer endpoint requires a bearer API key. Tenant identity comes only from the authenticated principal, cross-tenant access is hidden as 404, unsafe targets are rejected before queuing, request bodies are capped at 16 KiB, and public responses omit tenant and worker-lease internals. `/health` is the only unauthenticated endpoint. Tests cover auth, scopes, tenant isolation, unsafe targets, and body limits. Run locally with `firestorm serve` (loopback bind by default). This does not authorize public deployment: SQLite is still local-only; shared PostgreSQL, distributed quotas, trusted-proxy/TLS configuration, deployment egress controls, and production acceptance remain open.
 
+### PostgreSQL shared-schema foundation
+
+- [x] Versioned PostgreSQL schema for tenants, API keys, and durable jobs
+- [x] PostgreSQL advisory-lock migration runner with transactional version tracking
+- [x] Forced row-level security policy for tenant-scoped job access
+- [x] CI PostgreSQL service and integration coverage for migration repeatability and cross-tenant row isolation
+- [ ] PostgreSQL runtime stores for authentication and jobs; SQLite remains the active backend
+- [ ] Transaction-scoped tenant context, worker-only cross-tenant role, and atomic distributed worker claims
+- [ ] SQLite-to-PostgreSQL migration/cutover tooling and operational verification
+
+See [PostgreSQL foundation](POSTGRESQL.md). The schema/migration layer is not a production database cutover; customer API and worker processes still use SQLite.
+
 ## Remaining stages
 - [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention
 - [ ] Stage 4: structured extraction, deduplication, normalization, provenance and freshness
