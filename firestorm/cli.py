@@ -31,6 +31,10 @@ DEFAULT_JOB_DATABASE = Path("data/firestorm_jobs.sqlite3")
 DATABASE_OPTION = typer.Option(
     DEFAULT_JOB_DATABASE, "--database", help="SQLite job and provider telemetry database path"
 )
+API_SCOPE_OPTION = typer.Option(
+    ..., "--scope", help="Allowed scope; repeat for each permission"
+)
+API_KEY_EXPIRY_OPTION = typer.Option(None, min=1, help="Optional expiry in days")
 
 
 def _engine(database: Path) -> Orchestrator:
@@ -54,12 +58,8 @@ def create_account(
 def create_account_key(
     tenant_id: str,
     name: str,
-    scope: list[str] = typer.Option(
-        ..., "--scope", help="Allowed scope; repeat for each permission"
-    ),
-    expires_in_days: int | None = typer.Option(
-        None, min=1, help="Optional expiry in days"
-    ),
+    scope: list[str] = API_SCOPE_OPTION,
+    expires_in_days: int | None = API_KEY_EXPIRY_OPTION,
     database: Path = DATABASE_OPTION,
 ):
     """Issue a customer API key. The secret is displayed only once."""
