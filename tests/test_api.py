@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
-from firestorm.auth import APIKeyStore
 from firestorm.api import create_app
+from firestorm.auth import APIKeyStore
 
 
 def _issue_key(database, name, scopes):
