@@ -42,11 +42,11 @@ Scrapling runs locally, but its current response-size check is post-download. Ke
 
 ## API credential foundation
 
-The local `firestorm.auth.APIKeyStore` now provides tenant records and high-entropy, individually revocable API keys. It stores only SHA-256 digests, returns each plaintext key once, and supports explicit job scopes and optional expiry. The `firestorm accounts` CLI is a trusted local-operator provisioning tool. This is credential storage, not a deployed HTTP authentication boundary: no customer-facing API exists yet, and the CLI itself must remain operator-only.
+The local `firestorm.auth.APIKeyStore` provides tenant records and high-entropy, individually revocable API keys. It stores only SHA-256 digests, returns each plaintext key once, and supports explicit job scopes and optional expiry. The `firestorm.service.TenantJobService` is the framework-neutral customer-operation boundary: it authenticates every operation, derives tenant identity from the credential, and scopes job creation, listing, retrieval/results, and cancellation. The `firestorm accounts` CLI remains a trusted local-operator provisioning tool. This is not a deployed HTTP server; a future adapter must map service errors to safe HTTP responses and must never accept tenant identity from customer input.
 
 ## Future API authentication boundary
 
-The CLI is a trusted local operator interface, not a customer authentication system. Before exposing an HTTP API:
+The CLI is a trusted local operator interface, not a customer authentication system. The service boundary is implemented, but no HTTP API exists yet. Before exposing one:
 
 - Require authentication on every non-health endpoint; fail closed when auth configuration is missing.
 - Use high-entropy, individually revocable API credentials. Store only a cryptographic hash of each credential, never the plaintext secret.
