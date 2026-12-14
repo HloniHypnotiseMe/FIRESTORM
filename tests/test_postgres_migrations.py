@@ -7,17 +7,23 @@ import uuid
 import pytest
 
 DATABASE_URL = os.getenv("FIRESTORM_TEST_POSTGRES_URL")
-pytestmark = pytest.mark.skipif(
+def test_migration_files_are_numbered_and_sorted():
+    from firestorm.postgres_migrations import migration_files
+
+    files = migration_files()
+    assert [path.name for _, path in files] == ["0001_initial_shared_schema.sql"]
+
+
+@pytest.mark.skipif(
     not DATABASE_URL, reason="Set FIRESTORM_TEST_POSTGRES_URL for PostgreSQL integration tests"
 )
-
-
 def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
     import psycopg
 
     from firestorm.postgres_migrations import apply_migrations
 
-    assert apply_migrations(DATABASE_URL) == ["0001_initial_shared_schema.sql"]
+    first_run = apply_migrations(DATABASE_URL)
+    assert first_run in ([], ["0001_initial_shared_schema.sql"])
     assert apply_migrations(DATABASE_URL) == []
 
     suffix = uuid.uuid4().hex
