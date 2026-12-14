@@ -308,8 +308,8 @@ class SQLiteJobStore:
         return True
 
     def mark_succeeded(
-        self, job_id: str, result: Any, worker_id: str | None = None,
-        lease_version: int | None = None,
+        self, job_id: str, result: Any, worker_id: str,
+        lease_version: int,
     ) -> JobRecord:
         """Persist a JSON-compatible result, unless cancellation was requested."""
         if hasattr(result, "model_dump"):
@@ -329,9 +329,9 @@ class SQLiteJobStore:
                     finished_at = ?, updated_at = ?, cancellation_requested = 0,
                     worker_id = NULL, heartbeat_at = NULL, lease_expires_at = NULL
                 WHERE id = ? AND status = 'running'
-                    AND (? IS NULL OR (worker_id = ? AND lease_version = ? AND lease_expires_at > ?))
+                    AND worker_id = ? AND lease_version = ? AND lease_expires_at > ?
                 """,
-                (result_json, now, now, job_id, worker_id, worker_id, lease_version, now),
+                (result_json, now, now, job_id, worker_id, lease_version, now),
             )
             if cursor.rowcount != 1:
                 raise ValueError(f"Job '{job_id}' is not running")
@@ -341,8 +341,8 @@ class SQLiteJobStore:
         return record
 
     def mark_failed(
-        self, job_id: str, error: Exception | str, worker_id: str | None = None,
-        lease_version: int | None = None,
+        self, job_id: str, error: Exception | str, worker_id: str,
+        lease_version: int,
     ) -> JobRecord:
         """Persist a sanitized failure unless cancellation was requested."""
         safe_error = redact_sensitive_text(str(error))
@@ -358,9 +358,9 @@ class SQLiteJobStore:
                     finished_at = ?, updated_at = ?, cancellation_requested = 0,
                     worker_id = NULL, heartbeat_at = NULL, lease_expires_at = NULL
                 WHERE id = ? AND status = 'running'
-                    AND (? IS NULL OR (worker_id = ? AND lease_version = ? AND lease_expires_at > ?))
+                    AND worker_id = ? AND lease_version = ? AND lease_expires_at > ?
                 """,
-                (safe_error, now, now, job_id, worker_id, worker_id, lease_version, now),
+                (safe_error, now, now, job_id, worker_id, lease_version, now),
             )
             if cursor.rowcount != 1:
                 raise ValueError(f"Job '{job_id}' is not running")
@@ -370,8 +370,8 @@ class SQLiteJobStore:
         return record
 
     def mark_cancelled(
-        self, job_id: str, worker_id: str | None = None,
-        lease_version: int | None = None,
+        self, job_id: str, worker_id: str,
+        lease_version: int,
     ) -> JobRecord:
         now = self._now()
         with self._connection() as connection:
@@ -382,9 +382,9 @@ class SQLiteJobStore:
                     cancellation_requested = 0, result_json = NULL, error = NULL,
                     worker_id = NULL, heartbeat_at = NULL, lease_expires_at = NULL
                 WHERE id = ? AND status = 'running'
-                    AND (? IS NULL OR (worker_id = ? AND lease_version = ? AND lease_expires_at > ?))
+                    AND worker_id = ? AND lease_version = ? AND lease_expires_at > ?
                 """,
-                (now, now, job_id, worker_id, worker_id, lease_version, now),
+                (now, now, job_id, worker_id, lease_version, now),
             )
             if cursor.rowcount != 1:
                 raise ValueError(f"Job '{job_id}' is not running")
