@@ -162,11 +162,15 @@ class APIKeyStore:
         """Issue a key once; persist only its digest and non-secret metadata."""
         if not isinstance(name, str) or not name.strip():
             raise ValueError("API key name must not be empty")
+        if not isinstance(scopes, (tuple, list)):
+            raise ValueError("Scopes must be supplied as a list or tuple")
         normalized_scopes = tuple(sorted(set(scopes)))
         if not normalized_scopes or not set(normalized_scopes) <= SUPPORTED_SCOPES:
             raise ValueError("Scopes must be selected from the supported job scopes")
         if expires_in_days is not None and (
-            not isinstance(expires_in_days, int) or expires_in_days < 1
+            isinstance(expires_in_days, bool)
+            or not isinstance(expires_in_days, int)
+            or expires_in_days < 1
         ):
             raise ValueError("expires_in_days must be a positive integer")
 
@@ -225,7 +229,11 @@ class APIKeyStore:
         if len(parts) != 4 or parts[0:2] != ["fs", "live"]:
             return None
         key_id, secret = parts[2], parts[3]
-        if len(key_id) != 16 or not secret:
+        if (
+            len(key_id) != 16
+            or any(char not in "0123456789abcdef" for char in key_id)
+            or not secret
+        ):
             return None
         with self._connection() as connection:
             row = connection.execute(
@@ -243,7 +251,7 @@ class APIKeyStore:
                 expiry = datetime.fromisoformat(row["expires_at"])
             except ValueError:
                 return None
-            if expiry <= self._now():
+            if expiry.tzinfo is None or expiry <= self._now():
                 return None
         scopes = tuple(json.loads(row["scopes_json"]))
         if required_scope is not None and required_scope not in scopes:
