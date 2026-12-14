@@ -248,3 +248,81 @@ def test_expired_cancelled_job_is_not_requeued(tmp_path):
     assert recovered.heartbeat_at is None
     assert recovered.lease_expires_at is None
     assert store.claim_next_job() is None
+
+
+
+def test_jobs_are_isolated_between_tenants(tmp_path):
+    store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
+    tenant_a_job = store.create_job(
+        "https://example.com/a", provider="httpx", tenant_id="tenant-a"
+    )
+    tenant_b_job = store.create_job(
+        "https://example.com/b", provider="httpx", tenant_id="tenant-b"
+    )
+
+    assert tenant_a_job.tenant_id == "tenant-a"
+    assert tenant_b_job.tenant_id == "tenant-b"
+    assert store.get_job(tenant_a_job.id, tenant_id="tenant-b") is None
+    assert store.get_job(tenant_b_job.id, tenant_id="tenant-a") is None
+    assert [job.id for job in store.list_jobs(tenant_id="tenant-a")] == [
+        tenant_a_job.id
+    ]
+    assert [job.id for job in store.list_jobs(tenant_id="tenant-b")] == [
+        tenant_b_job.id
+    ]
+
+    assert store.request_cancel(tenant_b_job.id, tenant_id="tenant-a") is False
+    assert store.get_job(tenant_b_job.id, tenant_id="tenant-b").status == "queued"
+    assert store.request_cancel(tenant_b_job.id, tenant_id="tenant-b") is True
+
+
+def test_existing_database_migrates_jobs_to_local_tenant(tmp_path):
+    import sqlite3
+
+    database = tmp_path / "legacy_jobs.sqlite3"
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            CREATE TABLE jobs (
+                id TEXT PRIMARY KEY,
+                url TEXT NOT NULL,
+                provider TEXT,
+                status TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                started_at TEXT,
+                finished_at TEXT,
+                attempts INTEGER NOT NULL DEFAULT 0,
+                result_json TEXT,
+                error TEXT,
+                cancellation_requested INTEGER NOT NULL DEFAULT 0,
+                worker_id TEXT,
+                heartbeat_at TEXT,
+                lease_expires_at TEXT,
+                lease_version INTEGER NOT NULL DEFAULT 0
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO jobs (
+                id, url, status, created_at, updated_at
+            ) VALUES ('legacy-job', 'https://example.com', 'queued', '2026-01-01', '2026-01-01')
+            """
+        )
+
+    store = SQLiteJobStore(database)
+    migrated = store.get_job("legacy-job")
+
+    assert migrated is not None
+    assert migrated.tenant_id == "local"
+    assert migrated.url == "https://example.com"
+
+
+def test_tenant_job_list_limit_is_bounded(tmp_path):
+    store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
+
+    import pytest
+
+    with pytest.raises(ValueError, match="limit"):
+        store.list_jobs(tenant_id="tenant-a", limit=1001)

@@ -1,7 +1,10 @@
-"""SQLite-backed durable job state for the local FIRESTORM worker layer.
+"""SQLite-backed durable job state for the FIRESTORM worker layer.
 
-This store provides persistence and atomic claiming, not a distributed queue or
-multi-tenant authorization boundary. Deployments must protect the database file.
+Job reads, listings, and customer cancellation are scoped by tenant_id. This is
+not an authentication boundary: service callers must derive tenant_id from a
+validated identity, never from untrusted request data. Workers are privileged
+internal consumers that claim across tenants. This is not a distributed queue.
+Deployments must protect the database file.
 """
 from __future__ import annotations
 
@@ -36,6 +39,7 @@ class JobRecord:
     heartbeat_at: str | None = None
     lease_expires_at: str | None = None
     lease_version: int = 0
+    tenant_id: str = "local"
 
 
 class SQLiteJobStore:
@@ -92,7 +96,8 @@ class SQLiteJobStore:
                     worker_id TEXT,
                     heartbeat_at TEXT,
                     lease_expires_at TEXT,
-                    lease_version INTEGER NOT NULL DEFAULT 0
+                    lease_version INTEGER NOT NULL DEFAULT 0,
+                    tenant_id TEXT NOT NULL DEFAULT 'local'
                 )
                 """
             )
@@ -103,6 +108,7 @@ class SQLiteJobStore:
                 ("heartbeat_at", "TEXT"),
                 ("lease_expires_at", "TEXT"),
                 ("lease_version", "INTEGER NOT NULL DEFAULT 0"),
+                ("tenant_id", "TEXT NOT NULL DEFAULT 'local'"),
             ):
                 if name not in columns:
                     connection.execute(f"ALTER TABLE jobs ADD COLUMN {name} {definition}")
@@ -111,6 +117,10 @@ class SQLiteJobStore:
             )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS idx_jobs_lease ON jobs(status, lease_expires_at)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS idx_jobs_tenant_created "
+                "ON jobs(tenant_id, created_at DESC)"
             )
         try:
             os.chmod(self.database_path, 0o600)
@@ -140,10 +150,15 @@ class SQLiteJobStore:
             heartbeat_at=row["heartbeat_at"],
             lease_expires_at=row["lease_expires_at"],
             lease_version=row["lease_version"],
+            tenant_id=row["tenant_id"],
         )
 
-    def create_job(self, url: str, provider: str | None = None) -> JobRecord:
-        """Create a queued job; reject URLs that would require persisting secrets."""
+    def create_job(
+        self, url: str, provider: str | None = None, tenant_id: str = "local"
+    ) -> JobRecord:
+        """Create a queued job for an account; callers must derive tenant_id from auth."""
+        if not isinstance(tenant_id, str) or not tenant_id.strip():
+            raise ValueError("A non-empty tenant_id is required")
         if not isinstance(url, str) or not url.strip():
             raise ValueError("A non-empty URL is required")
         safe_url = redact_url_secrets(url)
@@ -157,20 +172,35 @@ class SQLiteJobStore:
             connection.execute(
                 """
                 INSERT INTO jobs (
-                    id, url, provider, status, created_at, updated_at
-                ) VALUES (?, ?, ?, 'queued', ?, ?)
+                    id, url, provider, status, created_at, updated_at, tenant_id
+                ) VALUES (?, ?, ?, 'queued', ?, ?, ?)
                 """,
-                (job_id, url, provider, now, now),
+                (job_id, url, provider, now, now, tenant_id),
             )
             row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
         record = self._record(row)
         assert record is not None
         return record
 
-    def get_job(self, job_id: str) -> JobRecord | None:
+    def get_job(self, job_id: str, tenant_id: str = "local") -> JobRecord | None:
+        """Read a job only within the supplied account scope."""
         with self._connection() as connection:
-            row = connection.execute("SELECT * FROM jobs WHERE id = ?", (job_id,)).fetchone()
+            row = connection.execute(
+                "SELECT * FROM jobs WHERE id = ? AND tenant_id = ?", (job_id, tenant_id)
+            ).fetchone()
         return self._record(row)
+
+    def list_jobs(self, tenant_id: str = "local", limit: int = 100) -> list[JobRecord]:
+        """List recent jobs for one account; never return another account's records."""
+        if limit < 1 or limit > 1000:
+            raise ValueError("limit must be between 1 and 1000")
+        with self._connection() as connection:
+            rows = connection.execute(
+                "SELECT * FROM jobs WHERE tenant_id = ? "
+                "ORDER BY created_at DESC, id DESC LIMIT ?",
+                (tenant_id, limit),
+            ).fetchall()
+        return [record for row in rows if (record := self._record(row)) is not None]
 
     def claim_next_job(
         self, worker_id: str | None = None, lease_seconds: float = 60.0
@@ -277,13 +307,13 @@ class SQLiteJobStore:
             ).fetchone()
         return bool(row["cancellation_requested"]) if row else False
 
-    def request_cancel(self, job_id: str) -> bool:
-        """Cancel queued jobs immediately; signal running workers to stop cooperatively."""
+    def request_cancel(self, job_id: str, tenant_id: str = "local") -> bool:
+        """Cancel only a job owned by the supplied account."""
         now = self._now()
         with self._connection() as connection:
             connection.execute("BEGIN IMMEDIATE")
             row = connection.execute(
-                "SELECT status FROM jobs WHERE id = ?", (job_id,)
+                "SELECT status FROM jobs WHERE id = ? AND tenant_id = ?", (job_id, tenant_id)
             ).fetchone()
             if row is None or row["status"] not in {"queued", "running"}:
                 connection.commit()
@@ -292,17 +322,17 @@ class SQLiteJobStore:
                 connection.execute(
                     """
                     UPDATE jobs SET status = 'cancelled', updated_at = ?, finished_at = ?
-                    WHERE id = ? AND status = 'queued'
+                    WHERE id = ? AND tenant_id = ? AND status = 'queued'
                     """,
-                    (now, now, job_id),
+                    (now, now, job_id, tenant_id),
                 )
             else:
                 connection.execute(
                     """
                     UPDATE jobs SET cancellation_requested = 1, updated_at = ?
-                    WHERE id = ? AND status = 'running'
+                    WHERE id = ? AND tenant_id = ? AND status = 'running'
                     """,
-                    (now, job_id),
+                    (now, job_id, tenant_id),
                 )
             connection.commit()
         return True
