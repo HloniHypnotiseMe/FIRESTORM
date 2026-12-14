@@ -55,7 +55,7 @@ def test_submit_read_and_cancel_require_their_scopes(tmp_path):
     with pytest.raises(AuthorizationError):
         service.list_jobs(write_key)
     with pytest.raises(AuthorizationError):
-        service.cancel_job(cancel_key, "not-a-job")
+        service.cancel_job(write_key, "not-a-job")
 
 
 def test_cancel_cannot_affect_another_tenant_job(tmp_path):
@@ -78,6 +78,12 @@ def test_invalid_revoked_and_expired_credentials_are_rejected(tmp_path):
     auth = APIKeyStore(database)
     tenant = auth.create_tenant("Customer")
     issued = auth.issue_api_key(tenant.id, "temporary", ["jobs:read"], expires_in_days=1)
+    expired = auth.issue_api_key(tenant.id, "expired", ["jobs:read"], expires_in_days=1)
+    with auth._connection() as connection:
+        connection.execute(
+            "UPDATE api_keys SET expires_at = ? WHERE id = ?",
+            ("2000-01-01T00:00:00+00:00", expired.record.id),
+        )
     service = TenantJobService(str(database))
 
     with pytest.raises(AuthenticationError):
@@ -85,6 +91,8 @@ def test_invalid_revoked_and_expired_credentials_are_rejected(tmp_path):
     assert auth.revoke_api_key(issued.record.id)
     with pytest.raises(AuthenticationError):
         service.list_jobs(issued.api_key)
+    with pytest.raises(AuthenticationError):
+        service.list_jobs(expired.api_key)
 
 
 def test_customer_operations_never_accept_tenant_id_from_the_caller(tmp_path):
