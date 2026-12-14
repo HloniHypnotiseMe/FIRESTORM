@@ -23,6 +23,7 @@ FIRESTORM coordinates compliant public-web collection through interchangeable pr
 - Bounded exponential retries for explicitly transient HTTPX failures; retries are individually rate-budgeted.
 - Per-provider circuit breakers open after repeated exhausted transient failures, permit one half-open recovery probe, and fail closed without silently switching providers.
 - SQLite-backed durable job records, atomic queued-job claims, persisted results, failure states, cooperative cancellation, and provider-aware restart recovery.
+- Tenant registry and API-key credential primitives with hashed secrets, one-time key display, explicit scopes, expiry, and revocation; no customer-facing HTTP API is exposed yet.
 - `JobWorker` bridge to execute persisted jobs through the existing orchestrator.
 - Unit tests for provider routing, retries, job persistence/recovery, worker execution, and target-policy checks; live provider integration tests remain pending.
 
@@ -66,7 +67,7 @@ The SQLite job store is a local persistence component, not a hosted queue servic
 
 ## Status
 
-The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Stage 2 now includes bounded HTTPX retries and a SQLite job store/worker bridge. Worker supervision, heartbeat/lease handling, hosted API job submission/retrieval, provider health telemetry, safe failover, and sustained load testing remain open. Authentication, per-customer authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, and production deployment remain release gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
+The foundation and initial Stage 1 safeguards are implemented and covered by automated tests. Stage 2 now includes bounded HTTPX retries and a SQLite job store/worker bridge. Worker supervision, heartbeat/lease handling, hosted API job submission/retrieval, provider health telemetry, safe failover, and sustained load testing remain open. HTTP authentication enforcement, per-customer API authorization, distributed quotas, provider-side SSRF/egress enforcement, compliance governance, and production deployment remain release gates; see [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## License
 
