@@ -163,7 +163,7 @@ class APIKeyStore:
         if not isinstance(name, str) or not name.strip():
             raise ValueError("API key name must not be empty")
         if not isinstance(scopes, (tuple, list)):
-            raise ValueError("Scopes must be supplied as a list or tuple")
+            raise TypeError("Scopes must be supplied as a list or tuple")
         normalized_scopes = tuple(sorted(set(scopes)))
         if not normalized_scopes or not set(normalized_scopes) <= SUPPORTED_SCOPES:
             raise ValueError("Scopes must be selected from the supported job scopes")
