@@ -26,9 +26,13 @@ def test_job_is_persisted_and_claimed_once(tmp_path):
 def test_success_persists_json_result_and_timestamps(tmp_path):
     store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
     job = store.create_job("https://example.com")
-    store.claim_next_job()
+    claimed = store.claim_next_job()
+    assert claimed is not None
 
-    completed = store.mark_succeeded(job.id, {"title": "Example", "count": 2})
+    completed = store.mark_succeeded(
+        job.id, {"title": "Example", "count": 2},
+        claimed.worker_id, claimed.lease_version,
+    )
 
     assert completed.status == "succeeded"
     assert completed.result == {"title": "Example", "count": 2}
@@ -40,9 +44,13 @@ def test_success_persists_json_result_and_timestamps(tmp_path):
 def test_failure_is_sanitized_and_persisted(tmp_path):
     store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
     job = store.create_job("https://example.com")
-    store.claim_next_job()
+    claimed = store.claim_next_job()
+    assert claimed is not None
 
-    failed = store.mark_failed(job.id, "request failed token=super-secret")
+    failed = store.mark_failed(
+        job.id, "request failed token=super-secret",
+        claimed.worker_id, claimed.lease_version,
+    )
 
     assert failed.status == "failed"
     assert failed.error is not None
@@ -66,12 +74,16 @@ def test_queued_job_can_be_cancelled_immediately(tmp_path):
 def test_running_job_cancellation_is_cooperative(tmp_path):
     store = SQLiteJobStore(tmp_path / "jobs.sqlite3")
     job = store.create_job("https://example.com")
-    store.claim_next_job()
+    claimed = store.claim_next_job()
+    assert claimed is not None
 
     assert store.request_cancel(job.id) is True
     assert store.is_cancel_requested(job.id) is True
 
-    completed = store.mark_succeeded(job.id, {"must_not_be_saved": True})
+    completed = store.mark_succeeded(
+        job.id, {"must_not_be_saved": True},
+        claimed.worker_id, claimed.lease_version,
+    )
 
     assert completed.status == "cancelled"
     assert completed.result is None
