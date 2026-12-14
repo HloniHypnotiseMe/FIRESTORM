@@ -15,7 +15,7 @@
 - [x] Provider timeout and retry configuration
 - [x] URL length bounds
 - [x] Per-host in-process request budgets and concurrency caps
-- [ ] Authentication and per-customer authorization (HTTP enforcement remains a release gate; see [deployment security baseline](DEPLOYMENT_SECURITY.md))
+- [x] HTTP bearer authentication and per-customer authorization on all customer job endpoints; production quotas, shared database, and deployment controls remain release gates (see [deployment security baseline](DEPLOYMENT_SECURITY.md))
 - [x] Tenant registry and high-entropy API-key storage primitives: hashed secrets, one-time display, scopes, expiry, listing, and revocation
 - [x] Exclude provider credentials from Settings representations; redact common secrets in normalized URLs, nested metadata, warnings, and wrapped provider errors
 - [x] Review current logging surface (no application logging calls); document safe logging requirements before logging is introduced
@@ -51,7 +51,7 @@ Run `python scripts/worker_load_test.py --jobs 1000 --workers 8 --delay-ms 1` fo
 
 ### Authenticated customer job operations
 
-The framework-neutral `TenantJobService` authenticates each customer operation, enforces `jobs:write`, `jobs:read`, and `jobs:cancel`, and derives tenant ownership only from the authenticated API-key principal. Job creation, listing, retrieval (including persisted results), and cancellation are covered by cross-tenant and scope-denial tests. No HTTP server is included yet; an HTTP adapter, quotas, and production shared database remain release gates.
+`TenantJobService` enforces `jobs:write`, `jobs:read`, and `jobs:cancel`; the FastAPI adapter exposes `POST /v1/jobs`, `GET /v1/jobs`, `GET /v1/jobs/{id}`, and `DELETE /v1/jobs/{id}`. Every customer endpoint requires a bearer API key. Tenant identity comes only from the authenticated principal, cross-tenant access is hidden as 404, unsafe targets are rejected before queuing, request bodies are capped at 16 KiB, and public responses omit tenant and worker-lease internals. `/health` is the only unauthenticated endpoint. Tests cover auth, scopes, tenant isolation, unsafe targets, and body limits. Run locally with `firestorm serve` (loopback bind by default). This does not authorize public deployment: SQLite is still local-only; shared PostgreSQL, distributed quotas, trusted-proxy/TLS configuration, deployment egress controls, and production acceptance remain open.
 
 ## Remaining stages
 - [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention

@@ -4,7 +4,7 @@
 
 This baseline is for the FIRESTORM production deployment on Contabo Cloud VPS 8 (Node 01), using Docker Compose, Caddy for inbound HTTPS, Cloudflare for DNS/proxy, and private PostgreSQL where persistence is required.
 
-The current repository is a local CLI/Python library. It does not yet contain a network API service or production Compose stack. SQLite is currently a local job-persistence component only; the production shared-state design remains private PostgreSQL with migrations, access controls, backups, and tested recovery. Do not expose the SQLite file or treat it as the multi-tenant production database. These controls are deployment acceptance requirements; they are not considered active merely because this document exists.
+The repository now includes a FastAPI customer API (`firestorm serve`) with bearer-key authentication and tenant-scoped job endpoints. It is an application implementation milestone, not a production Compose deployment. SQLite remains a local job-persistence component only; the production shared-state design remains private PostgreSQL with migrations, access controls, backups, and tested recovery. Do not expose the SQLite file or treat it as the multi-tenant production database. Deployment controls are not considered active merely because this document exists.
 
 ## Network boundaries
 
@@ -46,7 +46,7 @@ The local `firestorm.auth.APIKeyStore` provides tenant records and high-entropy,
 
 ## Future API authentication boundary
 
-The CLI is a trusted local operator interface, not a customer authentication system. The service boundary is implemented, but no HTTP API exists yet. Before exposing one:
+The CLI is a trusted local operator interface, not a customer authentication system. The HTTP adapter now enforces bearer authentication on every customer job endpoint. `/health` is the only unauthenticated route. It binds to loopback by default. Before exposing it beyond a trusted local environment:
 
 - Require authentication on every non-health endpoint; fail closed when auth configuration is missing.
 - Use high-entropy, individually revocable API credentials. Store only a cryptographic hash of each credential, never the plaintext secret.
@@ -55,7 +55,10 @@ The CLI is a trusted local operator interface, not a customer authentication sys
 - Apply per-tenant request, concurrency, and usage quotas at the API boundary or shared limiter; the current in-process hostname limiter is not a distributed customer quota.
 - Redact credentials from logs, errors, URLs, and telemetry. Return a secret only once at creation/rotation.
 - Require TLS at Caddy, restrict direct access to the application container, and trust forwarded headers only from the known reverse proxy.
-- Add tests for missing/invalid/revoked credentials, cross-tenant job/result access, scope denial, quota enforcement, and secret non-disclosure.
+- [x] Add tests for missing credentials, scope denial, cross-tenant access, unsafe targets, and request-body limits.
+- [ ] Add shared/distributed quota enforcement and metering.
+- [ ] Complete production PostgreSQL migration and tenant-isolation acceptance tests.
+- [ ] Verify trusted reverse-proxy configuration, TLS, direct-container access restrictions, and deployment egress controls.
 
 Do not expose the API until these controls and their tests are implemented. Do not treat Cloudflare Access or an unverified proxy header as a substitute for application-level tenant authorization.
 
@@ -75,4 +78,4 @@ Run these from the deployed worker/container and from an external machine as app
 
 ## Release gate
 
-Stage 1 remains open until the deployment boundary is implemented and tested on the actual Contabo host, and the future API authentication gate is implemented before any network service is exposed. Documentation alone does not satisfy either gate.
+Stage 1 remains open until the deployment boundary is implemented and tested on the actual Contabo host, and the API is backed by the production shared database, quotas, TLS/reverse-proxy controls, and verified egress restrictions. The current API must remain loopback-only or otherwise isolated until those gates pass. Documentation alone does not satisfy them.

@@ -149,6 +149,20 @@ def scrape(
         print(result.text[:1200])
 
 
+@app.command("serve")
+def serve_api(
+    host: str = typer.Option("127.0.0.1", help="Bind address; keep loopback behind a trusted reverse proxy"),
+    port: int = typer.Option(8000, min=1, max=65535, help="HTTP listen port"),
+    database: Path = DATABASE_OPTION,
+):
+    """Run the authenticated customer API (development/local service entry point)."""
+    import uvicorn
+
+    from firestorm.api import create_app
+
+    uvicorn.run(create_app(database), host=host, port=port)
+
+
 @jobs_app.command("submit")
 def submit_job(
     url: str,
