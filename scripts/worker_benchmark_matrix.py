@@ -13,7 +13,6 @@ import sys
 from pathlib import Path
 from typing import Any
 
-
 ROOT = Path(__file__).resolve().parents[1]
 BENCHMARK = ROOT / "scripts" / "worker_load_test.py"
 
@@ -147,8 +146,10 @@ def format_summary(report: dict[str, Any]) -> str:
 
     lines.extend(
         [
-            f"RELIABILITY: PASS | {total_runs}/{total_runs} runs completed; "
-            "no failed jobs or duplicate executions.",
+            (
+                f"RELIABILITY: PASS | {total_runs}/{total_runs} runs completed; "
+                "no failed jobs or duplicate executions."
+            ),
             (
                 f"PERFORMANCE: INFO | best observed median: "
                 f"{best['workers']} worker(s) at "

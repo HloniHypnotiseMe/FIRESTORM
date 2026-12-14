@@ -8,9 +8,9 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import sys
 import tempfile
 import time
-import sys
 from pathlib import Path
 
 # Allow direct execution from a source checkout without requiring an editable install.
