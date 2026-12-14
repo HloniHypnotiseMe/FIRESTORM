@@ -10,7 +10,7 @@ import re
 from pathlib import Path
 
 MIGRATIONS_DIR = Path(__file__).with_name("migrations")
-MIGRATION_NAME = re.compile(r"^(\\d{4})_[a-z0-9_]+\\.sql$")
+MIGRATION_NAME = re.compile(r"^(\d{4})_[a-z0-9_]+\.sql$")
 LOCK_ID = 7_314_202_612_14
 
 
