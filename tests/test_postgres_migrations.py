@@ -19,9 +19,11 @@ def test_migration_files_are_numbered_and_sorted():
 def test_tenant_transaction_rejects_missing_identity():
     from firestorm.postgres import tenant_transaction
 
-    with pytest.raises(ValueError, match="authenticated tenant_id"):
-        with tenant_transaction(object(), ""):
-            pass
+    with (
+        pytest.raises(ValueError, match="authenticated tenant_id"),
+        tenant_transaction(object(), ""),
+    ):
+        pass
 
 
 @pytest.mark.skipif(
@@ -69,14 +71,16 @@ def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
         )
 
     for tenant_id, expected_job in ((tenant_a, job_a), (tenant_b, job_b)):
-        with psycopg.connect(DATABASE_URL) as tenant_connection:
-            with tenant_connection.transaction():
-                tenant_connection.execute("SET LOCAL ROLE firestorm_test_runtime")
-                with tenant_transaction(tenant_connection, tenant_id):
-                    visible = tenant_connection.execute(
-                        "SELECT id FROM jobs ORDER BY id"
-                    ).fetchall()
-                    assert [row[0] for row in visible] == [expected_job]
+        with (
+            psycopg.connect(DATABASE_URL) as tenant_connection,
+            tenant_connection.transaction(),
+        ):
+            tenant_connection.execute("SET LOCAL ROLE firestorm_test_runtime")
+            with tenant_transaction(tenant_connection, tenant_id):
+                visible = tenant_connection.execute(
+                    "SELECT id FROM jobs ORDER BY id"
+                ).fetchall()
+                assert [row[0] for row in visible] == [expected_job]
 
     with psycopg.connect(DATABASE_URL) as connection:
         connection.execute("DELETE FROM jobs WHERE id IN (%s, %s)", (job_a, job_b))
