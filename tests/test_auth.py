@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from firestorm.auth import APIKeyStore, SUPPORTED_SCOPES
+from firestorm.auth import SUPPORTED_SCOPES, APIKeyStore
 
 
 def test_tenant_and_api_key_are_created_and_secret_is_not_persisted(tmp_path):
