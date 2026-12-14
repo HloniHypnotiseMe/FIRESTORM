@@ -236,3 +236,55 @@ async def test_worker_recovers_interrupted_httpx_job_and_completes_it(tmp_path):
     assert completed.lease_version == 2
     assert completed.result["text"] == "ok"
     assert orchestrator.calls == [("https://example.com/recover", "httpx")]
+
+
+@pytest.mark.parametrize("terminal_action", ["succeed", "fail", "cancel"])
+def test_stale_worker_cannot_overwrite_replacement_workers_result(
+    tmp_path, terminal_action
+):
+    store = SQLiteJobStore(tmp_path / "stale-worker.sqlite3")
+    job = store.create_job("https://example.com/fenced", provider="httpx")
+
+    old_claim = store.claim_next_job(worker_id="old-worker", lease_seconds=30)
+    assert old_claim is not None
+    assert old_claim.lease_version == 1
+
+    # Simulate the old worker losing its lease, then let a replacement take over.
+    with store._connect() as connection:
+        connection.execute(
+            "UPDATE jobs SET lease_expires_at = '2000-01-01T00:00:00+00:00' WHERE id = ?",
+            (job.id,),
+        )
+    assert store.recover_expired_jobs() == 1
+
+    replacement_claim = store.claim_next_job(
+        worker_id="replacement-worker", lease_seconds=30
+    )
+    assert replacement_claim is not None
+    assert replacement_claim.lease_version == 2
+
+    # A delayed completion from the old worker must be rejected for every
+    # terminal transition, leaving the replacement worker's lease untouched.
+    with pytest.raises(ValueError, match="not running"):
+        if terminal_action == "succeed":
+            store.mark_succeeded(
+                job.id, {"text": "stale result"},
+                worker_id="old-worker", lease_version=old_claim.lease_version,
+            )
+        elif terminal_action == "fail":
+            store.mark_failed(
+                job.id, "stale failure",
+                worker_id="old-worker", lease_version=old_claim.lease_version,
+            )
+        else:
+            store.mark_cancelled(
+                job.id,
+                worker_id="old-worker", lease_version=old_claim.lease_version,
+            )
+
+    still_owned = store.get_job(job.id)
+    assert still_owned is not None
+    assert still_owned.status == "running"
+    assert still_owned.worker_id == "replacement-worker"
+    assert still_owned.lease_version == 2
+    assert still_owned.result is None
