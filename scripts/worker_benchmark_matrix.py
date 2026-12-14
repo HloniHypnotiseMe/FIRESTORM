@@ -73,9 +73,16 @@ def run_once(jobs: int, workers: int, delay_ms: float) -> dict[str, Any]:
 def run_matrix(
     jobs: int, worker_counts: list[int], repeats: int, delay_ms: float
 ) -> dict[str, Any]:
+    # Interleave worker counts so one configuration does not always run
+    # earlier or later than the others under changing machine load.
+    runs_by_workers = {workers: [] for workers in worker_counts}
+    for _ in range(repeats):
+        for workers in worker_counts:
+            runs_by_workers[workers].append(run_once(jobs, workers, delay_ms))
+
     comparisons = []
     for workers in worker_counts:
-        runs = [run_once(jobs, workers, delay_ms) for _ in range(repeats)]
+        runs = runs_by_workers[workers]
         elapsed = [float(run["elapsed_seconds"]) for run in runs]
         throughput = [float(run["jobs_per_second"]) for run in runs]
         comparisons.append(
