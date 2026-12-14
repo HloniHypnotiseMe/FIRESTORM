@@ -46,7 +46,7 @@ These controls currently supervise local SQLite workers. The `jobs work` command
 
 ### Synthetic worker load benchmark
 
-Run `python scripts/worker_load_test.py --jobs 1000 --workers 8 --delay-ms 1` for a repeatable local queue benchmark. The harness uses a temporary SQLite database and a synthetic orchestrator; it makes no network requests and reports elapsed time, throughput, attempts, and duplicate executions. Increase `--jobs` for longer runs or adjust `--workers` to compare worker counts. This is a local benchmark, not a production-capacity guarantee; record results on the intended deployment hardware before setting throughput targets.
+Run `python scripts/worker_load_test.py --jobs 1000 --workers 8 --delay-ms 1` for a single local queue benchmark. For a more reliable comparison, run `python scripts/worker_benchmark_matrix.py --jobs 1000 --workers 1,2,4,8 --repeats 3 --delay-ms 1`. The matrix runs each worker count repeatedly against a fresh temporary SQLite database and reports every run plus median, minimum, and maximum elapsed time and throughput. Elapsed time excludes Python process startup. Both harnesses use a synthetic orchestrator and make no network requests; these are local queue benchmarks, not production-capacity guarantees. Record results on the intended deployment hardware before setting throughput targets.
 
 ## Remaining stages
 - [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention
