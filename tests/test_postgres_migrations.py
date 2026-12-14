@@ -33,11 +33,13 @@ def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
     job_b = f"job-b-{suffix}"
 
     with psycopg.connect(DATABASE_URL) as connection:
-        connection.execute(
-            "CREATE ROLE firestorm_test_runtime NOLOGIN NOBYPASSRLS"
-        ) if not connection.execute(
+        role_exists = connection.execute(
             "SELECT 1 FROM pg_roles WHERE rolname = 'firestorm_test_runtime'"
-        ).fetchone() else None
+        ).fetchone()
+        if not role_exists:
+            connection.execute(
+                "CREATE ROLE firestorm_test_runtime NOLOGIN NOBYPASSRLS"
+            )
         connection.execute(
             "GRANT USAGE ON SCHEMA public TO firestorm_test_runtime"
         )
@@ -60,16 +62,19 @@ def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
             """,
             (job_a, tenant_a, job_b, tenant_b),
         )
-        with connection.transaction():
-            connection.execute("SET LOCAL ROLE firestorm_test_runtime")
-            connection.execute("SELECT set_config('firestorm.tenant_id', %s, TRUE)", (tenant_a,))
-            visible = connection.execute("SELECT id FROM jobs ORDER BY id").fetchall()
-            assert [row[0] for row in visible] == [job_a]
-        with connection.transaction():
-            connection.execute("SET LOCAL ROLE firestorm_test_runtime")
-            connection.execute("SELECT set_config('firestorm.tenant_id', %s, TRUE)", (tenant_b,))
-            visible = connection.execute("SELECT id FROM jobs ORDER BY id").fetchall()
-            assert [row[0] for row in visible] == [job_b]
 
+    for tenant_id, expected_job in ((tenant_a, job_a), (tenant_b, job_b)):
+        with psycopg.connect(DATABASE_URL) as tenant_connection:
+            with tenant_connection.transaction():
+                tenant_connection.execute("SET LOCAL ROLE firestorm_test_runtime")
+                tenant_connection.execute(
+                    "SELECT set_config('firestorm.tenant_id', %s, TRUE)", (tenant_id,)
+                )
+                visible = tenant_connection.execute(
+                    "SELECT id FROM jobs ORDER BY id"
+                ).fetchall()
+                assert [row[0] for row in visible] == [expected_job]
+
+    with psycopg.connect(DATABASE_URL) as connection:
         connection.execute("DELETE FROM jobs WHERE id IN (%s, %s)", (job_a, job_b))
         connection.execute("DELETE FROM tenants WHERE id IN (%s, %s)", (tenant_a, tenant_b))
