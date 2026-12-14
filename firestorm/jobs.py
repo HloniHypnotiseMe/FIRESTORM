@@ -331,7 +331,7 @@ class SQLiteJobStore:
                 WHERE id = ? AND status = 'running'
                     AND worker_id = ? AND lease_version = ? AND lease_expires_at > ?
                 """,
-                (result_json, now, now, job_id, worker_id, worker_id, lease_version, now),
+                (result_json, now, now, job_id, worker_id, lease_version, now),
             )
             if cursor.rowcount != 1:
                 raise ValueError(f"Job '{job_id}' is not running")
@@ -358,9 +358,9 @@ class SQLiteJobStore:
                     finished_at = ?, updated_at = ?, cancellation_requested = 0,
                     worker_id = NULL, heartbeat_at = NULL, lease_expires_at = NULL
                 WHERE id = ? AND status = 'running'
-                    AND (? IS NULL OR (worker_id = ? AND lease_version = ? AND lease_expires_at > ?))
+                    AND worker_id = ? AND lease_version = ? AND lease_expires_at > ?
                 """,
-                (safe_error, now, now, job_id, worker_id, worker_id, lease_version, now),
+                (safe_error, now, now, job_id, worker_id, lease_version, now),
             )
             if cursor.rowcount != 1:
                 raise ValueError(f"Job '{job_id}' is not running")
@@ -382,9 +382,9 @@ class SQLiteJobStore:
                     cancellation_requested = 0, result_json = NULL, error = NULL,
                     worker_id = NULL, heartbeat_at = NULL, lease_expires_at = NULL
                 WHERE id = ? AND status = 'running'
-                    AND (? IS NULL OR (worker_id = ? AND lease_version = ? AND lease_expires_at > ?))
+                    AND worker_id = ? AND lease_version = ? AND lease_expires_at > ?
                 """,
-                (now, now, job_id, worker_id, worker_id, lease_version, now),
+                (now, now, job_id, worker_id, lease_version, now),
             )
             if cursor.rowcount != 1:
                 raise ValueError(f"Job '{job_id}' is not running")
