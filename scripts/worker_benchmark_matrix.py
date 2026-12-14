@@ -157,7 +157,7 @@ def format_summary(report: dict[str, Any]) -> str:
             "Note: simulated workload only; this is not a real-world capacity guarantee.",
         ]
     )
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def main() -> None:
