@@ -31,22 +31,30 @@ def parse_worker_counts(value: str) -> list[int]:
 
 
 def run_once(jobs: int, workers: int, delay_ms: float) -> dict[str, Any]:
-    completed = subprocess.run(
-        [
-            sys.executable,
-            str(BENCHMARK),
-            "--jobs",
-            str(jobs),
-            "--workers",
-            str(workers),
-            "--delay-ms",
-            str(delay_ms),
-        ],
-        cwd=ROOT,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    command = [
+        sys.executable,
+        str(BENCHMARK),
+        "--jobs",
+        str(jobs),
+        "--workers",
+        str(workers),
+        "--delay-ms",
+        str(delay_ms),
+    ]
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        details = (exc.stderr or exc.stdout or "").strip()
+        raise RuntimeError(
+            f"Worker benchmark failed for {workers} workers "
+            f"(exit code {exc.returncode}).\n{details}"
+        ) from exc
     report = json.loads(completed.stdout)
     if (
         report["jobs_submitted"] != jobs
