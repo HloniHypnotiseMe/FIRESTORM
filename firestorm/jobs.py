@@ -1,7 +1,10 @@
-"""SQLite-backed durable job state for the local FIRESTORM worker layer.
+"""SQLite-backed durable job state for the FIRESTORM worker layer.
 
-This store provides persistence and atomic claiming, not a distributed queue or
-multi-tenant authorization boundary. Deployments must protect the database file.
+Job reads, listings, and customer cancellation are scoped by tenant_id. This is
+not an authentication boundary: service callers must derive tenant_id from a
+validated identity, never from untrusted request data. Workers are privileged
+internal consumers that claim across tenants. This is not a distributed queue.
+Deployments must protect the database file.
 """
 from __future__ import annotations
 
