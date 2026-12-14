@@ -7,6 +7,7 @@ from pathlib import Path
 import typer
 from rich import print
 
+from firestorm.auth import APIKeyStore
 from firestorm.config import Settings
 from firestorm.jobs import SQLiteJobStore
 from firestorm.orchestrator import Orchestrator
@@ -15,23 +16,94 @@ from firestorm.worker import JobWorker
 
 app = typer.Typer(help="FIRESTORM web intelligence")
 jobs_app = typer.Typer(help="Submit and manage durable local scraping jobs")
+accounts_app = typer.Typer(
+    help="Provision customer accounts and API credentials (trusted local operator only)"
+)
 providers_app = typer.Typer(
     help="Inspect configured providers and their historical health telemetry",
     invoke_without_command=True,
 )
 app.add_typer(jobs_app, name="jobs")
+app.add_typer(accounts_app, name="accounts")
 app.add_typer(providers_app, name="providers")
 
 DEFAULT_JOB_DATABASE = Path("data/firestorm_jobs.sqlite3")
 DATABASE_OPTION = typer.Option(
     DEFAULT_JOB_DATABASE, "--database", help="SQLite job and provider telemetry database path"
 )
+API_SCOPE_OPTION = typer.Option(
+    ..., "--scope", help="Allowed scope; repeat for each permission"
+)
+API_KEY_EXPIRY_OPTION = typer.Option(None, min=1, help="Optional expiry in days")
 
 
 def _engine(database: Path) -> Orchestrator:
     engine = Orchestrator.from_settings(Settings.from_env())
     engine.health_store = ProviderHealthStore(database)
     return engine
+
+
+@accounts_app.command("create")
+def create_account(
+    name: str,
+    database: Path = DATABASE_OPTION,
+):
+    """Create a customer account locally; this command is for trusted operators."""
+    tenant = APIKeyStore(database).create_tenant(name)
+    print(f"Account ID: {tenant.id}")
+    print(f"Account name: {tenant.name}")
+
+
+@accounts_app.command("key-create")
+def create_account_key(
+    tenant_id: str,
+    name: str,
+    scope: list[str] = API_SCOPE_OPTION,
+    expires_in_days: int | None = API_KEY_EXPIRY_OPTION,
+    database: Path = DATABASE_OPTION,
+):
+    """Issue a customer API key. The secret is displayed only once."""
+    issued = APIKeyStore(database).issue_api_key(
+        tenant_id, name, scope, expires_in_days
+    )
+    print("[bold yellow]API KEY — COPY IT NOW; IT WILL NOT BE SHOWN AGAIN[/bold yellow]")
+    print(issued.api_key)
+    print(f"Key ID: {issued.record.id}")
+    print(f"Account ID: {issued.record.tenant_id}")
+    print(f"Permissions: {', '.join(issued.record.scopes)}")
+    if issued.record.expires_at:
+        print(f"Expires: {issued.record.expires_at}")
+    print("[dim]Store this secret securely. Do not paste it into chat or commit it.[/dim]")
+
+
+@accounts_app.command("keys")
+def list_account_keys(
+    tenant_id: str,
+    database: Path = DATABASE_OPTION,
+):
+    """List safe API-key metadata for one customer account."""
+    records = APIKeyStore(database).list_api_keys(tenant_id)
+    if not records:
+        print("[yellow]No API keys found for this account[/yellow]")
+        return
+    for record in records:
+        state = "REVOKED" if record.revoked_at else "ACTIVE"
+        print(
+            f"{record.id} | {record.name} | {state} | "
+            f"{', '.join(record.scopes)} | expires={record.expires_at or 'never'}"
+        )
+
+
+@accounts_app.command("key-revoke")
+def revoke_account_key(
+    key_id: str,
+    database: Path = DATABASE_OPTION,
+):
+    """Revoke one API key immediately."""
+    if APIKeyStore(database).revoke_api_key(key_id):
+        print(f"[green]API key {key_id} revoked[/green]")
+    else:
+        print(f"[yellow]API key {key_id} was not found or was already revoked[/yellow]")
 
 
 @providers_app.callback(invoke_without_command=True)

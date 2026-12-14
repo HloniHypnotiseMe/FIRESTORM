@@ -40,6 +40,10 @@ Before enabling either remote provider for untrusted customer-supplied URLs, ver
 
 Scrapling runs locally, but its current response-size check is post-download. Keep it behind the same worker egress firewall and do not treat the post-download check as a transport memory limit.
 
+## API credential foundation
+
+The local `firestorm.auth.APIKeyStore` now provides tenant records and high-entropy, individually revocable API keys. It stores only SHA-256 digests, returns each plaintext key once, and supports explicit job scopes and optional expiry. The `firestorm accounts` CLI is a trusted local-operator provisioning tool. This is credential storage, not a deployed HTTP authentication boundary: no customer-facing API exists yet, and the CLI itself must remain operator-only.
+
 ## Future API authentication boundary
 
 The CLI is a trusted local operator interface, not a customer authentication system. Before exposing an HTTP API:
