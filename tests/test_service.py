@@ -47,7 +47,6 @@ def test_submit_read_and_cancel_require_their_scopes(tmp_path):
     database = tmp_path / "firestorm.sqlite3"
     _, read_key = _key(database, "Read only", ["jobs:read"])
     _, write_key = _key(database, "Write only", ["jobs:write"])
-    _, cancel_key = _key(database, "Cancel only", ["jobs:cancel"])
     service = TenantJobService(str(database))
 
     with pytest.raises(AuthorizationError):
