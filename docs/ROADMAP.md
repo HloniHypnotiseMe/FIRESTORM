@@ -49,6 +49,10 @@ These controls currently supervise local SQLite workers. The `jobs work` command
 
 Run `python scripts/worker_load_test.py --jobs 1000 --workers 8 --delay-ms 1` for a single local queue benchmark. For a more reliable comparison, run `python scripts/worker_benchmark_matrix.py --jobs 1000 --workers 1,2,4,8 --repeats 3 --delay-ms 1`. Add `--summary` to get a short operator-friendly PASS/FAIL report instead of the full JSON output. The matrix runs each worker count repeatedly against a fresh temporary SQLite database and reports every run plus median, minimum, and maximum elapsed time and throughput in its default detailed mode. Elapsed time excludes Python process startup. Both harnesses use a synthetic orchestrator and make no network requests; these are local queue benchmarks, not production-capacity guarantees. Record results on the intended deployment hardware before setting throughput targets.
 
+### Authenticated customer job operations
+
+The framework-neutral `TenantJobService` authenticates each customer operation, enforces `jobs:write`, `jobs:read`, and `jobs:cancel`, and derives tenant ownership only from the authenticated API-key principal. Job creation, listing, retrieval (including persisted results), and cancellation are covered by cross-tenant and scope-denial tests. No HTTP server is included yet; an HTTP adapter, quotas, and production shared database remain release gates.
+
 ## Remaining stages
 - [ ] Stage 3: robots.txt, crawl governance, domain scope, audit trails, retention
 - [ ] Stage 4: structured extraction, deduplication, normalization, provenance and freshness
