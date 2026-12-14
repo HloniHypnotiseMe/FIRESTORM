@@ -64,8 +64,10 @@ def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
         )
 
     for tenant_id, expected_job in ((tenant_a, job_a), (tenant_b, job_b)):
-        with psycopg.connect(DATABASE_URL) as tenant_connection:
-            with tenant_connection.transaction():
+        with (
+            psycopg.connect(DATABASE_URL) as tenant_connection,
+            tenant_connection.transaction(),
+        ):
                 tenant_connection.execute("SET LOCAL ROLE firestorm_test_runtime")
                 tenant_connection.execute(
                     "SELECT set_config('firestorm.tenant_id', %s, TRUE)", (tenant_id,)
