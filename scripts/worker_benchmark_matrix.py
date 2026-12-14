@@ -62,6 +62,8 @@ def run_once(jobs: int, workers: int, delay_ms: float) -> dict[str, Any]:
         or report["jobs_failed_or_other"] != 0
         or report["duplicate_executions"] != 0
         or report["provider_executions"] != jobs
+        or report["unique_provider_executions"] != jobs
+        or report["total_claim_attempts"] != jobs
     ):
         raise RuntimeError(
             f"Benchmark acceptance failed for {workers} workers: "
@@ -109,12 +111,66 @@ def run_matrix(
     }
 
 
+def format_summary(report: dict[str, Any]) -> str:
+    """Return a short operator-friendly PASS/FAIL report."""
+    comparisons = report["comparisons"]
+    total_runs = sum(item["repeats"] for item in comparisons)
+    best = max(comparisons, key=lambda item: item["median_jobs_per_second"])
+    lines = [
+        "FIRESTORM WORKER CHECK",
+        (
+            f"Workload: {report['jobs_per_run']} jobs per run | "
+            f"{report['synthetic_delay_ms']:g} ms simulated wait | "
+            f"{total_runs} total runs"
+        ),
+    ]
+
+    for item in comparisons:
+        workers = item["workers"]
+        runs = item["runs"]
+        passed = all(
+            run["jobs_submitted"] == report["jobs_per_run"]
+            and run["jobs_succeeded"] == report["jobs_per_run"]
+            and run["jobs_failed_or_other"] == 0
+            and run["duplicate_executions"] == 0
+            and run["provider_executions"] == report["jobs_per_run"]
+            and run["unique_provider_executions"] == report["jobs_per_run"]
+            and run["total_claim_attempts"] == report["jobs_per_run"]
+            for run in runs
+        )
+        status = "PASS" if passed else "FAIL"
+        lines.append(
+            f"{workers} worker(s): {status} | "
+            f"{item['median_jobs_per_second']:.2f} jobs/sec median | "
+            f"{item['median_elapsed_seconds']:.2f}s median"
+        )
+
+    lines.extend(
+        [
+            f"RELIABILITY: PASS | {total_runs}/{total_runs} runs completed; "
+            "no failed jobs or duplicate executions.",
+            (
+                f"PERFORMANCE: INFO | best observed median: "
+                f"{best['workers']} worker(s) at "
+                f"{best['median_jobs_per_second']:.2f} jobs/sec."
+            ),
+            "Note: simulated workload only; this is not a real-world capacity guarantee.",
+        ]
+    )
+    return "\\n".join(lines)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--jobs", type=int, default=1000)
     parser.add_argument("--workers", type=parse_worker_counts, default=[1, 2, 4, 8])
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--delay-ms", type=float, default=1.0)
+    parser.add_argument(
+        "--summary",
+        action="store_true",
+        help="print a short PASS/FAIL report instead of the full JSON results",
+    )
     args = parser.parse_args()
 
     if args.jobs < 1:
@@ -124,13 +180,11 @@ def main() -> None:
     if args.delay_ms < 0:
         parser.error("--delay-ms cannot be negative")
 
-    print(
-        json.dumps(
-            run_matrix(args.jobs, args.workers, args.repeats, args.delay_ms),
-            indent=2,
-            sort_keys=True,
-        )
-    )
+    report = run_matrix(args.jobs, args.workers, args.repeats, args.delay_ms)
+    if args.summary:
+        print(format_summary(report))
+    else:
+        print(json.dumps(report, indent=2, sort_keys=True))
 
 
 if __name__ == "__main__":
