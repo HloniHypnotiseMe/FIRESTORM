@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: Deploy the current main branch to the configured VPS
+        description: Deploy the current FIRESTORM main branch to Contabo Node 01
         required: true
         type: boolean
         default: false
@@ -23,52 +23,51 @@ jobs:
     environment: production
     timeout-minutes: 25
     steps:
-      - name: Deploy over pinned SSH
+      - name: Deploy FIRESTORM through the shared C6 stack
         env:
           VPS_HOST: ${{ secrets.FIRESTORM_VPS_HOST }}
           VPS_USER: ${{ secrets.FIRESTORM_VPS_USER }}
           VPS_PORT: ${{ secrets.FIRESTORM_VPS_PORT }}
           VPS_SSH_PRIVATE_KEY: ${{ secrets.FIRESTORM_VPS_SSH_PRIVATE_KEY }}
           VPS_KNOWN_HOSTS: ${{ secrets.FIRESTORM_VPS_KNOWN_HOSTS }}
-          FIRESTORM_ENV_PRODUCTION: ${{ secrets.FIRESTORM_ENV_PRODUCTION }}
         run: |
           set -euo pipefail
           : "${VPS_HOST:?Missing FIRESTORM_VPS_HOST secret}"
           : "${VPS_USER:?Missing FIRESTORM_VPS_USER secret}"
           : "${VPS_SSH_PRIVATE_KEY:?Missing FIRESTORM_VPS_SSH_PRIVATE_KEY secret}"
           : "${VPS_KNOWN_HOSTS:?Missing FIRESTORM_VPS_KNOWN_HOSTS secret}"
-          : "${FIRESTORM_ENV_PRODUCTION:?Missing FIRESTORM_ENV_PRODUCTION secret}"
           port="${VPS_PORT:-22}"
           install -m 700 -d "$HOME/.ssh"
           printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/firestorm_deploy"
           printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/firestorm_deploy" "$HOME/.ssh/known_hosts"
           ssh_opts=(-i "$HOME/.ssh/firestorm_deploy" -p "$port" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
-          printf '%s' "$FIRESTORM_ENV_PRODUCTION" | ssh "${ssh_opts[@]}" "$VPS_USER@$VPS_HOST" 'mkdir -p "$HOME/FIRESTORM" && cat > "$HOME/FIRESTORM/.env.production" && chmod 600 "$HOME/FIRESTORM/.env.production"'
           ssh "${ssh_opts[@]}" "$VPS_USER@$VPS_HOST" 'bash -se' <<'REMOTE'
           set -euo pipefail
-          REPO_DIR="$HOME/FIRESTORM"
-          if [ ! -d "$REPO_DIR/.git" ]; then
-            git clone https://github.com/HloniHypnotiseMe/FIRESTORM.git "$REPO_DIR"
-          fi
-          cd "$REPO_DIR"
+          C6_DEPLOY_ROOT="$HOME/c6-deploy"
+          FIRESTORM_ROOT="$HOME/c6group/repos/FIRESTORM"
+          test -d "$C6_DEPLOY_ROOT/.git"
+          test -d "$FIRESTORM_ROOT/.git"
+          test -s "$C6_DEPLOY_ROOT/.env"
+          cd "$FIRESTORM_ROOT"
           git fetch origin main
           git checkout -B main origin/main
-          test -s .env.production
-          docker compose --env-file .env.production -f compose.production.yml up -d --build
-          docker compose --env-file .env.production -f compose.production.yml run --rm grant-runtime
+          cd "$C6_DEPLOY_ROOT"
+          docker compose --env-file .env config --quiet
+          docker compose --env-file .env up -d --build c6-hosting-edge firestorm-api firestorm-worker
+          docker compose --env-file .env run --rm firestorm-grants
           set -a
-          . ./.env.production
+          . ./.env
           set +a
           for attempt in $(seq 1 30); do
             if curl --fail --silent --show-error "https://$FIRESTORM_DOMAIN/ready"; then
               echo
-              echo "FIRESTORM production deployment is healthy"
+              echo "FIRESTORM is healthy through the C6 production edge"
               exit 0
             fi
             sleep 10
           done
-          docker compose --env-file .env.production -f compose.production.yml ps
-          docker compose --env-file .env.production -f compose.production.yml logs --tail=100 api worker
+          docker compose --env-file .env ps
+          docker compose --env-file .env logs --tail=100 firestorm-api firestorm-worker firestorm-migrate firestorm-grants c6-hosting-edge
           exit 1
           REMOTE
