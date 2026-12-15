@@ -1,0 +1,114 @@
+# Production deployment
+
+FIRESTORM includes a container deployment for a single VPS or Linux host. It runs PostgreSQL 16, the authenticated API, a separate worker, and Caddy for automatic HTTPS. The database is private to the Docker network; only ports 80 and 443 are published.
+
+This is a deployment package. It does not connect to or deploy onto a VPS until an operator runs it on the target host and points DNS at that host.
+
+## 1. Host prerequisites
+
+- A Linux VPS with Docker Engine and Docker Compose v2.
+- A DNS A record for the API hostname pointing to the VPS public IPv4 address.
+- Ports 80/tcp and 443/tcp open in the VPS firewall. Port 443/udp is optional for HTTP/3.
+- Enough disk for PostgreSQL data and backups.
+
+Do not publish PostgreSQL port 5432 or the API internal port 8000 to the public internet.
+
+## 2. Create production credentials
+
+From the repository root on the VPS:
+
+```bash
+cp .env.production.example .env.production
+chmod 600 .env.production
+openssl rand -hex 32
+```
+
+Generate independent random values for the PostgreSQL owner password and each of the four FIRESTORM role passwords (migrator, API, worker, administrator). Replace every placeholder in `.env.production`. In each database URL, use the exact same password as the matching role above it. Hexadecimal passwords avoid URL-encoding problems.
+
+Set `FIRESTORM_DOMAIN` to the DNS name that points to this VPS. Keep `.env.production` out of Git and restrict access to it. For higher-security deployments, inject values from a secrets manager instead of a file.
+
+## 3. Launch the stack
+
+```bash
+docker compose --env-file .env.production -f compose.production.yml up -d --build
+docker compose --env-file .env.production -f compose.production.yml ps
+```
+
+On first startup, PostgreSQL creates the four separate roles, the migration service applies the schema, the grants service assigns permissions, the API and worker start with separate credentials, and Caddy obtains and renews the HTTPS certificate.
+
+The API becomes healthy only when its PostgreSQL connection succeeds. `/health` is the liveness endpoint; `/ready` verifies database connectivity.
+
+## 4. Verify the service
+
+```bash
+curl -fsS "https://YOUR_DOMAIN/health"
+curl -fsS "https://YOUR_DOMAIN/ready"
+docker compose --env-file .env.production -f compose.production.yml logs --tail=100 api worker migrate grant-runtime
+```
+
+Expected readiness response:
+
+```json
+{"status":"ready","database":"ok"}
+```
+
+Caddy handles TLS. Keep the API container on the private Docker network.
+
+## 5. Provision the first customer
+
+Load the protected environment into your operator shell, then run account commands through a one-off container using the administrator connection only:
+
+```bash
+set -a
+source .env.production
+set +a
+
+docker compose --env-file .env.production -f compose.production.yml run --rm \
+  -e FIRESTORM_ADMIN_DATABASE_URL api \
+  firestorm accounts create "First customer"
+
+docker compose --env-file .env.production -f compose.production.yml run --rm \
+  -e FIRESTORM_ADMIN_DATABASE_URL api \
+  firestorm accounts key-create TENANT_ID "Production integration" \
+  --scope jobs:read --scope jobs:write --scope jobs:cancel
+```
+
+Replace `TENANT_ID` with the account ID printed by the first command. The API secret is displayed once. Store it in the customer secret manager; never put it in source control, logs, tickets, or chat.
+
+The worker is already running as a separate service. Customer integrations submit jobs to `POST /v1/jobs` with the bearer key and retrieve results through `GET /v1/jobs/{job_id}`.
+
+## 6. Operations
+
+View logs:
+
+```bash
+docker compose --env-file .env.production -f compose.production.yml logs -f api worker
+```
+
+Create a database backup:
+
+```bash
+mkdir -p backups
+docker compose --env-file .env.production -f compose.production.yml exec -T postgres \
+  sh -c "pg_dump -U \"$POSTGRES_USER\" \"$POSTGRES_DB\"" > "backups/firestorm-$(date +%F-%H%M%S).sql"
+```
+
+Encrypt and move backups off the VPS. Schedule backups, monitor disk capacity, and perform restore drills before accepting important customer data. A persistent PostgreSQL volume is not itself a backup.
+
+Update after pulling the approved main branch:
+
+```bash
+git pull --ff-only origin main
+docker compose --env-file .env.production -f compose.production.yml up -d --build
+```
+
+## 7. Runtime boundaries
+
+- The public API receives only `FIRESTORM_DATABASE_URL` and cannot bypass RLS.
+- The worker receives only `FIRESTORM_WORKER_DATABASE_URL`; that role has `BYPASSRLS` because it must claim jobs across tenants.
+- The migration service receives only `FIRESTORM_MIGRATION_DATABASE_URL`.
+- The administrator URL is supplied only to trusted one-off account commands.
+- The PostgreSQL bootstrap superuser is used only for initial role creation and operator backup tasks; it is not passed to API or worker containers.
+- SQLite remains available for local development.
+
+Before commercial launch, add host-level monitoring and alerting, encrypted off-host backups, tested restore procedures, resource limits, log retention, incident response, and target-specific crawl governance. See [POSTGRESQL.md](POSTGRESQL.md) for database permissions and runtime details.
