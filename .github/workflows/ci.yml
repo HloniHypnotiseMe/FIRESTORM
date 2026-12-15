@@ -35,3 +35,8 @@ jobs:
       - run: pip install -e ".[dev,postgres]"
       - run: ruff check firestorm agents tests
       - run: pytest
+      - name: Validate production deployment assets
+        run: |
+          bash -n deploy/postgres/01-create-roles.sh
+          cp .env.production.example .env.production
+          docker compose --env-file .env.production -f compose.production.yml config --quiet
