@@ -6,7 +6,7 @@ This is a deployment package. It does not connect to or deploy onto a VPS until 
 
 ## 1. Host prerequisites
 
-- A Linux VPS with Docker Engine and Docker Compose v2.
+- A Linux VPS with Docker Engine, Docker Compose v2, Git, and curl.
 - A DNS A record for the API hostname pointing to the VPS public IPv4 address.
 - Ports 80/tcp and 443/tcp open in the VPS firewall. Port 443/udp is optional for HTTP/3.
 - Enough disk for PostgreSQL data and backups.
@@ -127,7 +127,7 @@ Create a GitHub environment named `production` and add these environment secrets
 - `FIRESTORM_VPS_KNOWN_HOSTS`: verified SSH host-key line for the target VPS.
 - `FIRESTORM_ENV_PRODUCTION`: complete contents of the protected `.env.production` file.
 
-On the VPS, install Docker Engine and the Compose v2 plugin, add the deployment user
+On the VPS, install Docker Engine, the Compose v2 plugin, Git, and curl; add the deployment user
 to the Docker group, point DNS at the host, and open ports 80 and 443. Verify the VPS
 SSH host-key fingerprint independently before saving its known-hosts entry.
 
