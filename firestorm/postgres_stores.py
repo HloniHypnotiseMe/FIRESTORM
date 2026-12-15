@@ -236,19 +236,22 @@ class PostgresJobStore:
         now = datetime.now(UTC)
         with self._connect() as conn, tenant_transaction(conn, tenant_id):
             row = conn.execute(
-                "SELECT status FROM jobs WHERE id = %s FOR UPDATE", (job_id,)
+                "SELECT status FROM jobs WHERE id = %s AND tenant_id = %s FOR UPDATE",
+                (job_id, tenant_id)
             ).fetchone()
             if row is None or row["status"] not in {"queued", "running"}:
                 return False
             if row["status"] == "queued":
                 conn.execute(
                     """UPDATE jobs SET status = 'cancelled', updated_at = %s, finished_at = %s
-                       WHERE id = %s AND status = 'queued'""", (now, now, job_id)
+                       WHERE id = %s AND tenant_id = %s AND status = 'queued'""",
+                    (now, now, job_id, tenant_id)
                 )
             else:
                 conn.execute(
                     "UPDATE jobs SET cancellation_requested = TRUE, updated_at = %s "
-                    "WHERE id = %s AND status = 'running'", (now, job_id)
+                    "WHERE id = %s AND tenant_id = %s AND status = 'running'",
+                    (now, job_id, tenant_id)
                 )
         return True
 
