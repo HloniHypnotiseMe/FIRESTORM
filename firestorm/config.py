@@ -14,6 +14,8 @@ class Settings:
     firecrawl_api_key: str | None = field(default=None, repr=False)
     apify_api_token: str | None = field(default=None, repr=False)
     database_url: str | None = field(default=None, repr=False)
+    worker_database_url: str | None = field(default=None, repr=False)
+    admin_database_url: str | None = field(default=None, repr=False)
     timeout_seconds: float = 20.0
     max_response_bytes: int = 2_000_000
     max_url_length: int = 2048
@@ -56,6 +58,8 @@ class Settings:
             firecrawl_api_key=os.getenv("FIRECRAWL_API_KEY") or None,
             apify_api_token=os.getenv("APIFY_API_TOKEN") or None,
             database_url=os.getenv("FIRESTORM_DATABASE_URL") or None,
+            worker_database_url=os.getenv("FIRESTORM_WORKER_DATABASE_URL") or None,
+            admin_database_url=os.getenv("FIRESTORM_ADMIN_DATABASE_URL") or None,
             timeout_seconds=float(os.getenv("FIRESTORM_TIMEOUT_SECONDS", "20")),
             max_response_bytes=int(os.getenv("FIRESTORM_MAX_RESPONSE_BYTES", "2000000")),
             max_url_length=int(os.getenv("FIRESTORM_MAX_URL_LENGTH", "2048")),
