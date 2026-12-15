@@ -112,3 +112,29 @@ docker compose --env-file .env.production -f compose.production.yml up -d --buil
 - SQLite remains available for local development.
 
 Before commercial launch, add host-level monitoring and alerting, encrypted off-host backups, tested restore procedures, resource limits, log retention, incident response, and target-specific crawl governance. See [POSTGRESQL.md](POSTGRESQL.md) for database permissions and runtime details.
+
+## 8. Deploy from GitHub Actions
+
+The repository includes a manual, SSH-based deployment workflow. It uses a pinned
+SSH host key and does not print or commit the private key or production environment.
+
+Create a GitHub environment named `production` and add these environment secrets:
+
+- `FIRESTORM_VPS_HOST`: VPS IP address or hostname.
+- `FIRESTORM_VPS_USER`: SSH user with Docker Compose access and write access to its home directory.
+- `FIRESTORM_VPS_PORT`: optional SSH port; defaults to 22.
+- `FIRESTORM_VPS_SSH_PRIVATE_KEY`: private SSH key for that user.
+- `FIRESTORM_VPS_KNOWN_HOSTS`: verified SSH host-key line for the target VPS.
+- `FIRESTORM_ENV_PRODUCTION`: complete contents of the protected `.env.production` file.
+
+On the VPS, install Docker Engine and the Compose v2 plugin, add the deployment user
+to the Docker group, point DNS at the host, and open ports 80 and 443. Verify the VPS
+SSH host-key fingerprint independently before saving its known-hosts entry.
+
+Then open GitHub Actions, choose **FIRESTORM Production Deploy**, run the workflow
+from `main`, and explicitly set the confirmation input to true. The workflow writes
+the environment file with mode 600, fetches the current main branch, builds and
+starts the Compose stack, and waits for the HTTPS readiness endpoint.
+
+The deployment workflow is manual by design: merging code does not automatically
+change the live production service.
