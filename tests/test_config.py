@@ -45,3 +45,20 @@ def test_database_url_is_optional_and_does_not_change_sqlite_default(monkeypatch
     monkeypatch.delenv("FIRESTORM_DATABASE_URL", raising=False)
 
     assert Settings.from_env().database_url is None
+
+
+def test_separate_postgres_runtime_urls_load_and_remain_secret(monkeypatch):
+    api_url = "postgresql://api:api-secret@example.test/firestorm"
+    worker_url = "postgresql://worker:worker-secret@example.test/firestorm"
+    admin_url = "postgresql://admin:admin-secret@example.test/firestorm"
+    monkeypatch.setenv("FIRESTORM_DATABASE_URL", api_url)
+    monkeypatch.setenv("FIRESTORM_WORKER_DATABASE_URL", worker_url)
+    monkeypatch.setenv("FIRESTORM_ADMIN_DATABASE_URL", admin_url)
+
+    settings = Settings.from_env()
+
+    assert settings.database_url == api_url
+    assert settings.worker_database_url == worker_url
+    assert settings.admin_database_url == admin_url
+    assert all(secret not in repr(settings) for secret in
+               ("api-secret", "worker-secret", "admin-secret"))
