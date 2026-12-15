@@ -13,7 +13,10 @@ def test_migration_files_are_numbered_and_sorted():
     from firestorm.postgres_migrations import migration_files
 
     files = migration_files()
-    assert [path.name for _, path in files] == ["0001_initial_shared_schema.sql"]
+    assert [path.name for _, path in files] == [
+        "0001_initial_shared_schema.sql",
+        "0002_secure_api_key_authentication.sql",
+    ]
 
 
 def test_tenant_transaction_rejects_missing_identity():
@@ -36,7 +39,10 @@ def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
     from firestorm.postgres_migrations import apply_migrations
 
     first_run = apply_migrations(DATABASE_URL)
-    assert first_run in ([], ["0001_initial_shared_schema.sql"])
+    assert set(first_run) <= {
+        "0001_initial_shared_schema.sql",
+        "0002_secure_api_key_authentication.sql",
+    }
     assert apply_migrations(DATABASE_URL) == []
 
     suffix = uuid.uuid4().hex

@@ -78,14 +78,18 @@ def main() -> None:
     parser.add_argument(
         "--database-url",
         default=None,
-        help="PostgreSQL connection URL (defaults to FIRESTORM_DATABASE_URL)",
+        help="PostgreSQL connection URL (defaults to FIRESTORM_MIGRATION_DATABASE_URL)",
     )
     args = parser.parse_args()
     import os
 
-    database_url = args.database_url or os.getenv("FIRESTORM_DATABASE_URL")
+    database_url = (
+        args.database_url
+        or os.getenv("FIRESTORM_MIGRATION_DATABASE_URL")
+        or os.getenv("FIRESTORM_DATABASE_URL")
+    )
     if not database_url:
-        parser.error("Set FIRESTORM_DATABASE_URL or pass --database-url")
+        parser.error("Set FIRESTORM_MIGRATION_DATABASE_URL or pass --database-url")
     applied = apply_migrations(database_url)
     if applied:
         print("Applied: " + ", ".join(applied))

@@ -1,8 +1,4 @@
-"""Small, safe PostgreSQL runtime primitives.
-
-These helpers do not select PostgreSQL for the API or worker. Runtime callers
-must opt in explicitly and establish tenant context inside each transaction.
-"""
+"""Safe PostgreSQL connection and tenant-transaction primitives."""
 from __future__ import annotations
 
 import os
@@ -18,11 +14,12 @@ def connect(database_url: str | None = None) -> Any:
         raise ValueError("Set FIRESTORM_DATABASE_URL before opening PostgreSQL")
     try:
         import psycopg
+        from psycopg.rows import dict_row
     except ImportError as exc:
         raise RuntimeError(
             "PostgreSQL support requires: pip install 'FIRESTORM[postgres]'"
         ) from exc
-    return psycopg.connect(resolved_url)
+    return psycopg.connect(resolved_url, row_factory=dict_row)
 
 
 @contextmanager

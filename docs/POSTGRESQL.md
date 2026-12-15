@@ -1,56 +1,99 @@
-# PostgreSQL foundation
+# PostgreSQL runtime
 
-The PostgreSQL schema is the first step toward shared, multi-customer storage. It is
-not yet the active runtime database: the current API, CLI, authentication store, job
-store, and worker continue to use SQLite until their PostgreSQL implementations and
-migration/cutover tests are complete.
+FIRESTORM can now use PostgreSQL for authenticated customer accounts, API-key
+verification, durable job storage, and worker execution. SQLite remains the default
+when `FIRESTORM_DATABASE_URL` is not configured.
 
 ## Install and migrate
 
-Install the optional driver and run the versioned schema migrations:
-
 ```bash
 pip install -e ".[postgres]"
-export FIRESTORM_DATABASE_URL="postgresql://USER:PASSWORD@HOST:5432/DATABASE"
+export FIRESTORM_MIGRATION_DATABASE_URL="postgresql://firestorm_migrator:REDACTED@HOST:5432/DATABASE"
 python -m firestorm.postgres_migrations
+export FIRESTORM_DATABASE_URL="postgresql://firestorm_api:REDACTED@HOST:5432/DATABASE"
 ```
 
-On Windows Git Bash, set the environment variable with `export` in the current
-terminal. Keep credentials in a secret manager or protected environment file; never
-commit a database URL containing a password.
+Run migrations with a dedicated schema-owner/migration credential, not with the
+customer API or worker role. The migration runner takes a PostgreSQL advisory lock,
+records applied versions, and applies each migration and its version record in one
+transaction. It is safe to run repeatedly.
 
-Migrations are numbered SQL files packaged under `firestorm/migrations/`. The
-runner uses a PostgreSQL advisory lock, records applied versions in
-`firestorm_schema_migrations`, and applies each migration and its version record
-in one transaction. It is safe to run repeatedly and serializes concurrent runners.
+## Separate database roles
+
+Use separate credentials for three runtime boundaries. The values below are role
+names, not passwords; provision credentials in your secret manager.
+
+**Customer API role** — set `FIRESTORM_DATABASE_URL`. It must not be a superuser
+and must not have `BYPASSRLS`.
+
+```sql
+CREATE ROLE firestorm_api LOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT CONNECT ON DATABASE firestorm TO firestorm_api;
+GRANT USAGE ON SCHEMA public TO firestorm_api;
+GRANT SELECT, INSERT, UPDATE ON TABLE jobs TO firestorm_api;
+GRANT EXECUTE ON FUNCTION firestorm_authenticate_api_key(TEXT, TEXT) TO firestorm_api;
+```
+
+The API role gets no direct access to `api_keys` or `tenants`. API-key lookup
+runs through the migration-owned `SECURITY DEFINER` function, which returns only
+the tenant ID, key ID, and scopes for an active, unexpired credential. The function
+has a fixed search path and execution is revoked from `PUBLIC`.
+
+**Worker role** — set `FIRESTORM_WORKER_DATABASE_URL` only in the worker process.
+The worker must claim jobs across tenants, so it needs `BYPASSRLS`; it must never
+be used by the customer-facing API.
+
+```sql
+CREATE ROLE firestorm_worker LOGIN NOSUPERUSER BYPASSRLS;
+GRANT CONNECT ON DATABASE firestorm TO firestorm_worker;
+GRANT USAGE ON SCHEMA public TO firestorm_worker;
+GRANT SELECT, INSERT, UPDATE ON TABLE jobs TO firestorm_worker;
+```
+
+**Trusted operator role** — set `FIRESTORM_ADMIN_DATABASE_URL` only for account
+provisioning and key administration. It needs access to `tenants` and `api_keys`.
+Do not use this credential in the public API or worker.
+
+```sql
+CREATE ROLE firestorm_admin LOGIN NOSUPERUSER NOBYPASSRLS;
+GRANT CONNECT ON DATABASE firestorm TO firestorm_admin;
+GRANT USAGE ON SCHEMA public TO firestorm_admin;
+GRANT SELECT, INSERT, UPDATE ON TABLE tenants, api_keys TO firestorm_admin;
+```
+
+The migration owner must own the schema objects and retain migration privileges. Set its URL only as FIRESTORM_MIGRATION_DATABASE_URL.
+Do not grant table ownership, superuser, or `BYPASSRLS` to the API role. Restrict
+database network access to the application hosts and keep all connection URLs out
+of source control.
 
 ## Tenant isolation
 
-The initial schema includes tenants, hashed API-key metadata, and durable jobs.
-Job rows have a foreign key to their tenant and PostgreSQL row-level security (RLS)
-is both enabled and forced. Customer-facing database transactions must set the
-authenticated tenant ID locally before reading or writing jobs:
+PostgreSQL row-level security is enabled and forced on `jobs`. Each customer job
+operation sets `firestorm.tenant_id` transaction-locally from the verified API-key
+principal. The store also includes an explicit tenant predicate on reads and
+cancellation. The tenant ID is never accepted from request JSON or headers.
 
-```sql
-SELECT set_config('firestorm.tenant_id', 'AUTHENTICATED_TENANT_ID', TRUE);
-```
+The worker uses atomic `FOR UPDATE SKIP LOCKED` queue claims. Lease heartbeats,
+expiry recovery, cancellation, and completion are fenced by worker ID and lease
+version. Remote-provider work is not automatically resubmitted after an expired
+lease; it is marked for manual review to avoid duplicate external charges/actions.
 
-The value must come from the verified API-key principal, never from request JSON,
-query parameters, or a caller-controlled header. Use transaction-local configuration
-so a pooled connection cannot retain one customer's identity for another request.
-With no tenant context, the RLS policy exposes no job rows.
+## Runtime selection
 
-Workers need cross-tenant queue access to claim and execute work. Provision a
-separate, tightly controlled worker database role with PostgreSQL `BYPASSRLS`;
-do not give that role to the public API process. Keep migration ownership separate
-from both runtime roles where practical. Restrict network access and credentials
-to the minimum required services.
+- `FIRESTORM_DATABASE_URL`: authenticated API runtime; PostgreSQL when set.
+- `FIRESTORM_WORKER_DATABASE_URL`: worker and trusted job CLI operations.
+- `FIRESTORM_ADMIN_DATABASE_URL`: account and API-key CLI operations.
+- If these are absent, local CLI/API behavior continues to use SQLite.
 
-## Current boundary and next work
+Install the PostgreSQL extra in every runtime environment. Run migrations before
+starting API or worker processes. Configure the three roles separately and test
+connectivity with each role before routing customer traffic.
 
-This change adds and CI-tests the schema and migration mechanism only. It does not
-switch FIRESTORM's API or worker to PostgreSQL, provide a SQLite-to-PostgreSQL data
-copy, or establish production database credentials/roles. Those are separate
-acceptance steps. The next implementation increment is a shared persistence
-interface and PostgreSQL-backed auth/job stores, including tenant-scoped
-transactions, atomic worker claims, leases, cancellation, and recovery.
+## Integration verification
+
+The PostgreSQL CI job uses PostgreSQL 16 and tests migration repeatability, tenant
+row isolation under a non-bypass role, API-key verification, authenticated customer
+job submission/read/list/cancel boundaries, worker claiming, heartbeat, and fenced
+completion. Production deployment still requires provisioned database roles,
+managed credentials, TLS ingress, backups, restore testing, monitoring, and an
+operational host; this code does not provision those infrastructure resources.

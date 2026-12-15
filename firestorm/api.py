@@ -24,14 +24,12 @@ MAX_REQUEST_BODY_BYTES = 16_384
 
 class JobSubmission(BaseModel):
     model_config = ConfigDict(extra="forbid")
-
     url: str = Field(min_length=1, max_length=2048)
     provider: str | None = Field(default=None, min_length=1, max_length=64)
 
 
 def _job_payload(job: Any) -> dict[str, Any]:
     record = asdict(job)
-    # Internal ownership and worker lease details are never part of the public API.
     for field in ("tenant_id", "worker_id", "heartbeat_at", "lease_expires_at", "lease_version"):
         record.pop(field, None)
     return record
@@ -41,16 +39,13 @@ class RequestBodyLimitMiddleware:
     """Bound request bodies, including chunked requests without Content-Length."""
 
     def __init__(self, app, limit: int = MAX_REQUEST_BODY_BYTES):
-        self.app = app
-        self.limit = limit
+        self.app, self.limit = app, limit
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-
-        body = bytearray()
-        more_body = True
+        body, more_body = bytearray(), True
         while more_body:
             message = await receive()
             if message["type"] == "http.disconnect":
@@ -67,7 +62,6 @@ class RequestBodyLimitMiddleware:
                 await response(scope, receive, send)
                 return
             more_body = message.get("more_body", False)
-
         delivered = False
 
         async def replay_body():
@@ -76,40 +70,43 @@ class RequestBodyLimitMiddleware:
                 delivered = True
                 return {"type": "http.request", "body": bytes(body), "more_body": False}
             return {"type": "http.disconnect"}
-
         await self.app(scope, replay_body, send)
 
 
-def create_app(database_path: str | Path = "data/firestorm_jobs.sqlite3") -> FastAPI:
-    """Build an API application; database location is supplied by the operator."""
+def create_app(
+    database_path: str | Path = "data/firestorm_jobs.sqlite3",
+    database_url: str | None = None,
+) -> FastAPI:
+    """Build the API; FIRESTORM_DATABASE_URL selects PostgreSQL when configured."""
+    settings = Settings.from_env()
+    resolved_url = database_url or settings.database_url
     app = FastAPI(
-        title="FIRESTORM API",
-        version="0.1.0",
+        title="FIRESTORM API", version="0.1.0",
         description="Tenant-authenticated job submission and status API.",
     )
-    app.state.service = TenantJobService(str(database_path))
+    app.state.service = TenantJobService(str(database_path), database_url=resolved_url)
     app.add_middleware(RequestBodyLimitMiddleware)
 
     @app.middleware("http")
     async def request_id_middleware(request: Request, call_next):
-        request_id = str(uuid.uuid4())
         response = await call_next(request)
-        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Request-ID"] = str(uuid.uuid4())
         return response
 
     @app.exception_handler(AuthenticationError)
     async def authentication_error(_request: Request, _exc: AuthenticationError):
         return JSONResponse(
-            status_code=401,
-            headers={"WWW-Authenticate": "Bearer"},
-            content={"error": {"code": "unauthorized", "message": "Valid API credentials required"}},
+            status_code=401, headers={"WWW-Authenticate": "Bearer"},
+            content={"error": {"code": "unauthorized",
+                               "message": "Valid API credentials required"}},
         )
 
     @app.exception_handler(AuthorizationError)
     async def authorization_error(_request: Request, _exc: AuthorizationError):
         return JSONResponse(
             status_code=403,
-            content={"error": {"code": "forbidden", "message": "API key lacks the required permission"}},
+            content={"error": {"code": "forbidden",
+                               "message": "API key lacks the required permission"}},
         )
 
     @app.exception_handler(JobNotFoundError)
@@ -135,24 +132,21 @@ def create_app(database_path: str | Path = "data/firestorm_jobs.sqlite3") -> Fas
     def submit_job(payload: JobSubmission, authorization: str | None = Header(default=None)):
         api_key = credential(authorization)
         try:
-            validate_target(payload.url, max_url_length=Settings.from_env().max_url_length)
+            validate_target(payload.url, max_url_length=settings.max_url_length)
             job = app.state.service.submit_job(api_key, payload.url, payload.provider)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {"job": _job_payload(job)}
 
     @app.get("/v1/jobs", tags=["jobs"])
-    def list_jobs(
-        authorization: str | None = Header(default=None),
-        limit: int = Query(default=100, ge=1, le=1000),
-    ):
+    def list_jobs(authorization: str | None = Header(default=None),
+                  limit: int = Query(default=100, ge=1, le=1000)):
         jobs = app.state.service.list_jobs(credential(authorization), limit=limit)
         return {"jobs": [_job_payload(job) for job in jobs], "count": len(jobs)}
 
     @app.get("/v1/jobs/{job_id}", tags=["jobs"])
     def get_job(job_id: str, authorization: str | None = Header(default=None)):
-        job = app.state.service.get_job(credential(authorization), job_id)
-        return {"job": _job_payload(job)}
+        return {"job": _job_payload(app.state.service.get_job(credential(authorization), job_id))}
 
     @app.delete("/v1/jobs/{job_id}", status_code=202, tags=["jobs"])
     def cancel_job(job_id: str, authorization: str | None = Header(default=None)):
