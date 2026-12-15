@@ -72,6 +72,7 @@ jobs:
           tenant_b = admin.create_tenant("Deployment CI tenant B")
           key_a = admin.issue_api_key(tenant_a.id, "ci", ["jobs:read", "jobs:write"])
           key_b = admin.issue_api_key(tenant_b.id, "ci", ["jobs:read"])
+          assert api.authenticate(key_a.api_key).tenant_id == tenant_a.id
           service = TenantJobService("unused.sqlite3", database_url=os.environ["FIRESTORM_DATABASE_URL"])
           job = service.submit_job(key_a.api_key, "https://example.com", "httpx")
           try:
@@ -86,11 +87,18 @@ jobs:
           assert finished.status == "succeeded"
           assert service.get_job(key_a.api_key, job.id).status == "succeeded"
           with psycopg.connect(os.environ["FIRESTORM_DATABASE_URL"]) as connection:
+              assert not connection.execute(
+                  "SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user"
+              ).fetchone()[0]
               try:
                   connection.execute("SELECT id FROM api_keys").fetchone()
               except psycopg.errors.InsufficientPrivilege:
                   pass
               else:
                   raise AssertionError("API runtime role can read API key table")
+          with psycopg.connect(os.environ["FIRESTORM_WORKER_DATABASE_URL"]) as connection:
+              assert connection.execute(
+                  "SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user"
+              ).fetchone()[0]
           print("Production PostgreSQL role bootstrap and end-to-end store checks passed")
           PY
