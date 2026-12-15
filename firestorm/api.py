@@ -13,7 +13,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from agents.policy_agent import validate_target
 from firestorm.config import Settings
 from firestorm.service import (
-    AuthenticationError, AuthorizationError, JobNotFoundError, TenantJobService,
+    AuthenticationError,
+    AuthorizationError,
+    JobNotFoundError,
+    TenantJobService,
 )
 
 MAX_REQUEST_BODY_BYTES = 16_384
