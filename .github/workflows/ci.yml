@@ -40,6 +40,7 @@ jobs:
           bash -n deploy/postgres/01-create-roles.sh
           cp .env.production.example .env.production
           docker compose --env-file .env.production -f compose.production.yml config --quiet
+docker build -t firestorm:ci .
       - name: Exercise production PostgreSQL role bootstrap
         env:
           PGPASSWORD: postgres
@@ -59,11 +60,12 @@ jobs:
           python -m firestorm.postgres_migrations
           psql "$FIRESTORM_MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f deploy/postgres/grants.sql
           python - <<'PY'
+          import os
           import psycopg
           from firestorm.postgres_stores import PostgresAPIKeyStore, PostgresJobStore
           from firestorm.service import JobNotFoundError, TenantJobService
 
-          admin = PostgresAPIKeyStore(__import__("os").environ["FIRESTORM_ADMIN_DATABASE_URL"])
+          admin = PostgresAPIKeyStore(os.environ["FIRESTORM_ADMIN_DATABASE_URL"])
           api = PostgresAPIKeyStore(__import__("os").environ["FIRESTORM_DATABASE_URL"])
           worker = PostgresJobStore(__import__("os").environ["FIRESTORM_WORKER_DATABASE_URL"])
           tenant_a = admin.create_tenant("Deployment CI tenant A")
