@@ -176,7 +176,7 @@ class PostgresJobStore:
 
     def get_job(self, job_id: str, tenant_id: str = "local") -> JobRecord | None:
         with self._connect() as conn, tenant_transaction(conn, tenant_id):
-            row = conn.execute("SELECT * FROM jobs WHERE id = %s", (job_id,)).fetchone()
+            row = conn.execute("SELECT * FROM jobs WHERE id = %s AND tenant_id = %s", (job_id, tenant_id)).fetchone()
         return _job_record(row) if row else None
 
     def list_jobs(self, tenant_id: str = "local", limit: int = 100) -> list[JobRecord]:
@@ -184,7 +184,7 @@ class PostgresJobStore:
             raise ValueError("limit must be between 1 and 1000")
         with self._connect() as conn, tenant_transaction(conn, tenant_id):
             rows = conn.execute(
-                "SELECT * FROM jobs ORDER BY created_at DESC, id DESC LIMIT %s", (limit,)
+                "SELECT * FROM jobs WHERE tenant_id = %s ORDER BY created_at DESC, id DESC LIMIT %s",\n                (tenant_id, limit)
             ).fetchall()
         return [_job_record(row) for row in rows]
 
