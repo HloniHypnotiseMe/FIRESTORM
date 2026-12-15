@@ -1,0 +1,122 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      FIRESTORM_MIGRATOR_PASSWORD: ${FIRESTORM_MIGRATOR_PASSWORD:?Set migration password}
+      FIRESTORM_API_PASSWORD: ${FIRESTORM_API_PASSWORD:?Set API password}
+      FIRESTORM_WORKER_PASSWORD: ${FIRESTORM_WORKER_PASSWORD:?Set worker password}
+      FIRESTORM_ADMIN_PASSWORD: ${FIRESTORM_ADMIN_PASSWORD:?Set admin password}
+    volumes:
+      - firestorm_postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/01-create-roles.sh:/docker-entrypoint-initdb.d/01-create-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    networks:
+      - database
+
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: firestorm:production
+    restart: "no"
+    command: ["python", "-m", "firestorm.postgres_migrations"]
+    environment:
+      FIRESTORM_MIGRATION_DATABASE_URL: ${FIRESTORM_MIGRATION_DATABASE_URL:?Set migration URL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - database
+
+  grant-runtime:
+    image: postgres:16-alpine
+    restart: "no"
+    environment:
+      FIRESTORM_MIGRATION_DATABASE_URL: ${FIRESTORM_MIGRATION_DATABASE_URL:?Set migration URL}
+    volumes:
+      - ./deploy/postgres/grants.sql:/deploy/grants.sql:ro
+    command:
+      - sh
+      - -ec
+      - psql "$$FIRESTORM_MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f /deploy/grants.sql
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - database
+
+  api:
+    image: firestorm:production
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    ports:
+      - "127.0.0.1:18765:8000"
+    environment:
+      FIRESTORM_DATABASE_URL: ${FIRESTORM_DATABASE_URL:?Set API database URL}
+      FIRESTORM_ENABLE_HTTPX: ${FIRESTORM_ENABLE_HTTPX:-true}
+      FIRESTORM_ENABLE_SCRAPLING: ${FIRESTORM_ENABLE_SCRAPLING:-false}
+      FIRESTORM_ENABLE_FIRECRAWL: ${FIRESTORM_ENABLE_FIRECRAWL:-false}
+      FIRESTORM_ENABLE_APIFY: ${FIRESTORM_ENABLE_APIFY:-false}
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+      APIFY_API_TOKEN: ${APIFY_API_TOKEN:-}
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      grant-runtime:
+        condition: service_completed_successfully
+    networks:
+      - database
+
+  worker:
+    image: firestorm:production
+    restart: unless-stopped
+    init: true
+    command: ["firestorm", "jobs", "work", "--poll-interval", "2"]
+    environment:
+      FIRESTORM_WORKER_DATABASE_URL: ${FIRESTORM_WORKER_DATABASE_URL:?Set worker database URL}
+      FIRESTORM_ENABLE_HTTPX: ${FIRESTORM_ENABLE_HTTPX:-true}
+      FIRESTORM_ENABLE_SCRAPLING: ${FIRESTORM_ENABLE_SCRAPLING:-false}
+      FIRESTORM_ENABLE_FIRECRAWL: ${FIRESTORM_ENABLE_FIRECRAWL:-false}
+      FIRESTORM_ENABLE_APIFY: ${FIRESTORM_ENABLE_APIFY:-false}
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+      APIFY_API_TOKEN: ${APIFY_API_TOKEN:-}
+    volumes:
+      - firestorm_worker_data:/app/data
+    stop_grace_period: 60s
+    depends_on:
+      grant-runtime:
+        condition: service_completed_successfully
+    networks:
+      - database
+      - worker-egress
+
+volumes:
+  firestorm_postgres_data:
+  firestorm_worker_data:
+
+networks:
+  database:
+    driver: bridge
+    internal: true
+  worker-egress:
+    driver: bridge
