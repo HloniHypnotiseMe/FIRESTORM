@@ -49,7 +49,7 @@ def create_account(
     database: Path = DATABASE_OPTION,
 ):
     """Create a customer account locally; this command is for trusted operators."""
-    tenant = APIKeyStore(database).create_tenant(name)
+    tenant = _auth_store(database).create_tenant(name)
     print(f"Account ID: {tenant.id}")
     print(f"Account name: {tenant.name}")
 
@@ -160,7 +160,7 @@ def serve_api(
 
     from firestorm.api import create_app
 
-    uvicorn.run(create_app(database), host=host, port=port)
+    uvicorn.run(create_app(database, database_url=Settings.from_env().database_url), host=host, port=port)
 
 
 @jobs_app.command("submit")
@@ -170,7 +170,7 @@ def submit_job(
     database: Path = DATABASE_OPTION,
 ):
     """Persist a scraping job for the local worker."""
-    job = SQLiteJobStore(database).create_job(url, provider)
+    job = _job_store(database).create_job(url, provider)
     print(f"Job ID: {job.id}")
     print(f"Status: {job.status}")
 
