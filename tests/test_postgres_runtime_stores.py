@@ -14,6 +14,7 @@ DATABASE_URL = os.getenv("FIRESTORM_TEST_POSTGRES_URL")
 )
 def test_postgres_service_auth_job_lifecycle_and_tenant_boundaries():
     import psycopg
+    from psycopg import sql
     from psycopg.conninfo import make_conninfo
 
     from firestorm.postgres_migrations import apply_migrations
@@ -36,12 +37,14 @@ def test_postgres_service_auth_job_lifecycle_and_tenant_boundaries():
             f"THEN CREATE ROLE {worker_role} LOGIN; END IF; END $$"
         )
         connection.execute(
-            f"ALTER ROLE {api_role} WITH LOGIN PASSWORD %s NOSUPERUSER NOBYPASSRLS",
-            (api_password,),
+            sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOBYPASSRLS").format(
+                sql.Identifier(api_role), sql.Literal(api_password)
+            )
         )
         connection.execute(
-            f"ALTER ROLE {worker_role} WITH LOGIN PASSWORD %s NOSUPERUSER BYPASSRLS",
-            (worker_password,),
+            sql.SQL("ALTER ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER BYPASSRLS").format(
+                sql.Identifier(worker_role), sql.Literal(worker_password)
+            )
         )
         connection.execute(f"GRANT CONNECT ON DATABASE firestorm_test TO {api_role}, {worker_role}")
         connection.execute(f"GRANT USAGE ON SCHEMA public TO {api_role}, {worker_role}")
