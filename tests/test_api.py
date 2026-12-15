@@ -116,3 +116,19 @@ def test_request_body_size_is_bounded(tmp_path):
         content=b"x" * 16_385,
     )
     assert response.status_code == 413
+
+
+def test_readiness_requires_database_connectivity(tmp_path, monkeypatch):
+    client = TestClient(create_app(tmp_path / "ready.sqlite3"))
+
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "database": "ok"}
+
+    def unavailable():
+        raise RuntimeError("database offline")
+
+    monkeypatch.setattr(client.app.state.service, "check_database", unavailable)
+    response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json() == {"status": "not_ready", "database": "unavailable"}
