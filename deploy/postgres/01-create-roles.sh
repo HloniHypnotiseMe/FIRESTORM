@@ -15,19 +15,23 @@ psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
 SELECT format(
     'CREATE ROLE firestorm_migrator LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS',
     :'migrator_password'
-)\n\gexec
+)
+\gexec
 SELECT format(
     'CREATE ROLE firestorm_api LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS',
     :'api_password'
-)\n\gexec
+)
+\gexec
 SELECT format(
     'CREATE ROLE firestorm_worker LOGIN PASSWORD %L NOSUPERUSER BYPASSRLS',
     :'worker_password'
-)\n\gexec
+)
+\gexec
 SELECT format(
     'CREATE ROLE firestorm_admin LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS',
     :'admin_password'
-)\n\gexec
+)
+\gexec
 
 GRANT CONNECT ON DATABASE :"db_name"
     TO firestorm_migrator, firestorm_api, firestorm_worker, firestorm_admin;
