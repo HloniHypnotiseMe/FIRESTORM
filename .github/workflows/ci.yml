@@ -44,6 +44,8 @@ jobs:
       - name: Exercise production PostgreSQL role bootstrap
         env:
           PGPASSWORD: postgres
+          PGHOST: localhost
+          PGPORT: "5432"
           POSTGRES_USER: postgres
           POSTGRES_DB: firestorm_deploy_test
           FIRESTORM_MIGRATOR_PASSWORD: ci-migrator-password
