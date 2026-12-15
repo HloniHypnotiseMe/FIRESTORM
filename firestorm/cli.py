@@ -38,21 +38,26 @@ API_KEY_EXPIRY_OPTION = typer.Option(None, min=1, help="Optional expiry in days"
 
 def _auth_store(database: Path):
     settings = Settings.from_env()
-    database_url = settings.admin_database_url or settings.database_url
-    if database_url:
+    if settings.database_url or settings.admin_database_url:
+        if not settings.admin_database_url:
+            raise RuntimeError(
+                "Set FIRESTORM_ADMIN_DATABASE_URL for PostgreSQL account administration"
+            )
         from firestorm.postgres_stores import PostgresAPIKeyStore
-        return PostgresAPIKeyStore(database_url)
+        return PostgresAPIKeyStore(settings.admin_database_url)
     return APIKeyStore(database)
 
 
 def _job_store(database: Path):
     settings = Settings.from_env()
-    database_url = settings.worker_database_url or settings.database_url
-    if database_url:
+    if settings.database_url or settings.worker_database_url:
+        if not settings.worker_database_url:
+            raise RuntimeError(
+                "Set FIRESTORM_WORKER_DATABASE_URL for PostgreSQL job and worker operations"
+            )
         from firestorm.postgres_stores import PostgresJobStore
-        return PostgresJobStore(database_url)
+        return PostgresJobStore(settings.worker_database_url)
     return SQLiteJobStore(database)
-
 
 
 def _engine(database: Path) -> Orchestrator:
