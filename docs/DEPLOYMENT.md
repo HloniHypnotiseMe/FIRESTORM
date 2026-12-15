@@ -162,7 +162,9 @@ On the provisioned host, the expected checkouts are:
 
 The C6 `.env` holds the Cloudflare token, Firestorm domain, and independent
 migrator/API/worker/admin database passwords. It remains on the VPS and is not
-copied into the FIRESTORM repository or GitHub Actions.
+copied into the FIRESTORM repository or GitHub Actions. The VPS also needs its
+read-only GitHub deploy key for the private `c6-deploy` repository configured as
+described in [c6-deploy PR #11](https://github.com/HloniHypnotiseMe/c6-deploy/pull/11).
 
 ## 9. GitHub-driven Node 01 deployment
 
