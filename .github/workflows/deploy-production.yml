@@ -44,8 +44,8 @@ jobs:
           ssh_opts=(-i "$HOME/.ssh/firestorm_deploy" -p "$port" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
           ssh "${ssh_opts[@]}" "$VPS_USER@$VPS_HOST" 'bash -se' <<'REMOTE'
           set -euo pipefail
-          C6_DEPLOY_ROOT="$HOME/c6-deploy"
-          FIRESTORM_ROOT="$HOME/c6group/repos/FIRESTORM"
+          C6_DEPLOY_ROOT="/opt/c6-deploy"
+          FIRESTORM_ROOT="/opt/c6group/repos/FIRESTORM"
           test -d "$C6_DEPLOY_ROOT/.git"
           test -d "$FIRESTORM_ROOT/.git"
           test -s "$C6_DEPLOY_ROOT/.env"
