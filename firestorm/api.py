@@ -134,7 +134,7 @@ def create_app(
         """Readiness probe: the configured durable job database is reachable."""
         try:
             app.state.service.check_database()
-        except Exception:
+        except Exception:  # noqa: BLE001 - any database failure must fail readiness
             return JSONResponse(
                 status_code=503,
                 content={"status": "not_ready", "database": "unavailable"},
