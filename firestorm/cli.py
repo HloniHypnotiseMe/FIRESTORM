@@ -79,7 +79,7 @@ def create_account_key(
     database: Path = DATABASE_OPTION,
 ):
     """Issue a customer API key. The secret is displayed only once."""
-    issued = APIKeyStore(database).issue_api_key(
+    issued = _auth_store(database).issue_api_key(
         tenant_id, name, scope, expires_in_days
     )
     print("[bold yellow]API KEY — COPY IT NOW; IT WILL NOT BE SHOWN AGAIN[/bold yellow]")
@@ -98,7 +98,7 @@ def list_account_keys(
     database: Path = DATABASE_OPTION,
 ):
     """List safe API-key metadata for one customer account."""
-    records = APIKeyStore(database).list_api_keys(tenant_id)
+    records = _auth_store(database).list_api_keys(tenant_id)
     if not records:
         print("[yellow]No API keys found for this account[/yellow]")
         return
@@ -116,7 +116,7 @@ def revoke_account_key(
     database: Path = DATABASE_OPTION,
 ):
     """Revoke one API key immediately."""
-    if APIKeyStore(database).revoke_api_key(key_id):
+    if _auth_store(database).revoke_api_key(key_id):
         print(f"[green]API key {key_id} revoked[/green]")
     else:
         print(f"[yellow]API key {key_id} was not found or was already revoked[/yellow]")
@@ -197,7 +197,7 @@ def get_job(
     database: Path = DATABASE_OPTION,
 ):
     """Retrieve one job and its persisted result."""
-    job = SQLiteJobStore(database).get_job(job_id)
+    job = _job_store(database).get_job(job_id)
     if job is None:
         print("[red]Job not found[/red]")
         raise typer.Exit(code=1)
@@ -210,7 +210,7 @@ def cancel_job(
     database: Path = DATABASE_OPTION,
 ):
     """Cancel queued work or request cooperative cancellation of running work."""
-    cancelled = SQLiteJobStore(database).request_cancel(job_id)
+    cancelled = _job_store(database).request_cancel(job_id)
     if cancelled:
         print(f"[yellow]Cancellation accepted for {job_id}[/yellow]")
     else:
@@ -223,7 +223,7 @@ def run_jobs(
     database: Path = DATABASE_OPTION,
 ):
     """Drain queued jobs using the configured local providers."""
-    store = SQLiteJobStore(database)
+    store = _job_store(database)
     worker = JobWorker(store, _engine(database))
     completed = asyncio.run(worker.run_until_empty(max_jobs=max_jobs))
     print(json.dumps([asdict(job) for job in completed], indent=2, ensure_ascii=False))
@@ -238,7 +238,7 @@ def work_jobs(
     database: Path = DATABASE_OPTION,
 ):
     """Continuously process queued jobs and reap expired worker leases."""
-    store = SQLiteJobStore(database)
+    store = _job_store(database)
     worker = JobWorker(store, _engine(database))
     processed = asyncio.run(
         worker.run_forever(poll_interval=poll_interval, max_jobs=max_jobs)
@@ -251,7 +251,7 @@ def reap_expired_jobs(
     database: Path = DATABASE_OPTION,
 ):
     """Recover only jobs whose renewable worker lease has expired."""
-    recovered = SQLiteJobStore(database).recover_expired_jobs()
+    recovered = _job_store(database).recover_expired_jobs()
     print(f"Reaped {recovered} expired job lease(s)")
 
 
@@ -260,7 +260,7 @@ def recover_jobs(
     database: Path = DATABASE_OPTION,
 ):
     """Recover after confirming every previous worker process has stopped."""
-    recovered = SQLiteJobStore(database).recover_interrupted_jobs()
+    recovered = _job_store(database).recover_interrupted_jobs()
     print(f"Recovered {recovered} interrupted job(s)")
 
 
