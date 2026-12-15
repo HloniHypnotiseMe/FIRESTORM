@@ -91,6 +91,10 @@ services:
     image: firestorm:production
     restart: unless-stopped
     init: true
+    # The worker is a background process, not an HTTP server. Do not inherit
+    # the API image's /ready HTTP health check.
+    healthcheck:
+      disable: true
     command: ["firestorm", "jobs", "work", "--poll-interval", "2"]
     environment:
       FIRESTORM_WORKER_DATABASE_URL: ${FIRESTORM_WORKER_DATABASE_URL:?Set worker database URL}
