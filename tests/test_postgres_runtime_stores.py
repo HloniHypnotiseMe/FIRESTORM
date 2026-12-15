@@ -65,7 +65,7 @@ def test_postgres_service_auth_job_lifecycle_and_tenant_boundaries():
     key_a = admin.issue_api_key(
         tenant_a.id, "integration", ["jobs:read", "jobs:write", "jobs:cancel"]
     )
-    key_b = admin.issue_api_key(tenant_b.id, "integration", ["jobs:read"])
+    key_b = admin.issue_api_key(tenant_b.id, "integration", ["jobs:read", "jobs:write"])
 
     service = TenantJobService("unused.sqlite3", database_url=api_url)
     principal = auth.authenticate(key_a.api_key)
