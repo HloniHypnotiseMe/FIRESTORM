@@ -40,6 +40,17 @@ jobs:
           bash -n deploy/postgres/01-create-roles.sh
           cp .env.production.example .env.production
           docker compose --env-file .env.production -f compose.production.yml config --quiet
+          ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-production.yml", aliases: true)'
+          ruby - <<'RUBY'
+          require "yaml"
+          workflow = YAML.load_file(".github/workflows/deploy-production.yml", aliases: true)
+          run = workflow.fetch("jobs").fetch("deploy").fetch("steps").first.fetch("run")
+          File.write("/tmp/firestorm-deploy-run.sh", run)
+          remote = run.split("<<'REMOTE'\n", 2).fetch(1).split("\nREMOTE", 2).first
+          File.write("/tmp/firestorm-deploy-remote.sh", remote)
+          RUBY
+          bash -n /tmp/firestorm-deploy-run.sh
+          bash -n /tmp/firestorm-deploy-remote.sh
           docker build -t firestorm:ci .
       - name: Exercise production PostgreSQL role bootstrap
         env:
