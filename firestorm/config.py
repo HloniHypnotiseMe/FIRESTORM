@@ -14,6 +14,7 @@ class Settings:
     firecrawl_api_key: str | None = field(default=None, repr=False)
     apify_api_token: str | None = field(default=None, repr=False)
     database_url: str | None = field(default=None, repr=False)
+    migration_database_url: str | None = field(default=None, repr=False)
     worker_database_url: str | None = field(default=None, repr=False)
     admin_database_url: str | None = field(default=None, repr=False)
     timeout_seconds: float = 20.0
@@ -58,6 +59,7 @@ class Settings:
             firecrawl_api_key=os.getenv("FIRECRAWL_API_KEY") or None,
             apify_api_token=os.getenv("APIFY_API_TOKEN") or None,
             database_url=os.getenv("FIRESTORM_DATABASE_URL") or None,
+            migration_database_url=os.getenv("FIRESTORM_MIGRATION_DATABASE_URL") or None,
             worker_database_url=os.getenv("FIRESTORM_WORKER_DATABASE_URL") or None,
             admin_database_url=os.getenv("FIRESTORM_ADMIN_DATABASE_URL") or None,
             timeout_seconds=float(os.getenv("FIRESTORM_TIMEOUT_SECONDS", "20")),
