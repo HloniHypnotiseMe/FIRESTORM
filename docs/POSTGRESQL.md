@@ -46,7 +46,7 @@ be used by the customer-facing API.
 CREATE ROLE firestorm_worker LOGIN NOSUPERUSER BYPASSRLS;
 GRANT CONNECT ON DATABASE firestorm TO firestorm_worker;
 GRANT USAGE ON SCHEMA public TO firestorm_worker;
-GRANT SELECT, UPDATE ON TABLE jobs TO firestorm_worker;
+GRANT SELECT, INSERT, UPDATE ON TABLE jobs TO firestorm_worker;
 ```
 
 **Trusted operator role** — set `FIRESTORM_ADMIN_DATABASE_URL` only for account
