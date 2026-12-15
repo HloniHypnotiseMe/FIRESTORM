@@ -56,3 +56,9 @@ class TenantJobService:
         principal = self._principal(api_key, "jobs:cancel")
         if not self.jobs.request_cancel(job_id, tenant_id=principal.tenant_id):
             raise JobNotFoundError("Job not found or is already terminal")
+
+    def check_database(self) -> bool:
+        """Verify the configured durable job database is reachable."""
+        with self.jobs._connect() as connection:
+            connection.execute("SELECT 1")
+        return True
