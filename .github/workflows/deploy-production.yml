@@ -1,0 +1,70 @@
+name: FIRESTORM Production Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Deploy the current main branch to the configured VPS
+        required: true
+        type: boolean
+        default: false
+
+concurrency:
+  group: firestorm-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ inputs.confirm }}
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 25
+    steps:
+      - name: Deploy over pinned SSH
+        env:
+          VPS_HOST: ${{ secrets.FIRESTORM_VPS_HOST }}
+          VPS_USER: ${{ secrets.FIRESTORM_VPS_USER }}
+          VPS_PORT: ${{ secrets.FIRESTORM_VPS_PORT }}
+          VPS_SSH_PRIVATE_KEY: ${{ secrets.FIRESTORM_VPS_SSH_PRIVATE_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.FIRESTORM_VPS_KNOWN_HOSTS }}
+          FIRESTORM_ENV_PRODUCTION: ${{ secrets.FIRESTORM_ENV_PRODUCTION }}
+        run: |
+          set -euo pipefail
+          : "${VPS_HOST:?Missing FIRESTORM_VPS_HOST secret}"
+          : "${VPS_USER:?Missing FIRESTORM_VPS_USER secret}"
+          : "${VPS_SSH_PRIVATE_KEY:?Missing FIRESTORM_VPS_SSH_PRIVATE_KEY secret}"
+          : "${VPS_KNOWN_HOSTS:?Missing FIRESTORM_VPS_KNOWN_HOSTS secret}"
+          : "${FIRESTORM_ENV_PRODUCTION:?Missing FIRESTORM_ENV_PRODUCTION secret}"
+          port="${VPS_PORT:-22}"
+          install -m 700 -d "$HOME/.ssh"
+          printf '%s\n' "$VPS_SSH_PRIVATE_KEY" > "$HOME/.ssh/firestorm_deploy"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/firestorm_deploy" "$HOME/.ssh/known_hosts"
+          ssh_opts=(-i "$HOME/.ssh/firestorm_deploy" -p "$port" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts")
+          printf '%s' "$FIRESTORM_ENV_PRODUCTION" | ssh "${ssh_opts[@]}" "$VPS_USER@$VPS_HOST" 'mkdir -p "$HOME/FIRESTORM" && cat > "$HOME/FIRESTORM/.env.production" && chmod 600 "$HOME/FIRESTORM/.env.production"'
+          ssh "${ssh_opts[@]}" "$VPS_USER@$VPS_HOST" 'bash -se' <<'REMOTE'
+          set -euo pipefail
+          REPO_DIR="$HOME/FIRESTORM"
+          if [ ! -d "$REPO_DIR/.git" ]; then
+            git clone https://github.com/HloniHypnotiseMe/FIRESTORM.git "$REPO_DIR"
+          fi
+          cd "$REPO_DIR"
+          git fetch origin main
+          git checkout -B main origin/main
+          test -s .env.production
+          docker compose --env-file .env.production -f compose.production.yml up -d --build
+          set -a
+          . ./.env.production
+          set +a
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent --show-error "https://$FIRESTORM_DOMAIN/ready"; then
+              echo
+              echo "FIRESTORM production deployment is healthy"
+              exit 0
+            fi
+            sleep 10
+          done
+          docker compose --env-file .env.production -f compose.production.yml ps
+          docker compose --env-file .env.production -f compose.production.yml logs --tail=100 api worker
+          exit 1
+          REMOTE
