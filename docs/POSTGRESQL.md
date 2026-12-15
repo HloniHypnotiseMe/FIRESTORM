@@ -8,8 +8,9 @@ when `FIRESTORM_DATABASE_URL` is not configured.
 
 ```bash
 pip install -e ".[postgres]"
-export FIRESTORM_DATABASE_URL="postgresql://firestorm_api:REDACTED@HOST:5432/DATABASE"
+export FIRESTORM_MIGRATION_DATABASE_URL="postgresql://firestorm_migrator:REDACTED@HOST:5432/DATABASE"
 python -m firestorm.postgres_migrations
+export FIRESTORM_DATABASE_URL="postgresql://firestorm_api:REDACTED@HOST:5432/DATABASE"
 ```
 
 Run migrations with a dedicated schema-owner/migration credential, not with the
@@ -60,7 +61,7 @@ GRANT USAGE ON SCHEMA public TO firestorm_admin;
 GRANT SELECT, INSERT, UPDATE ON TABLE tenants, api_keys TO firestorm_admin;
 ```
 
-The migration owner must own the schema objects and retain migration privileges.
+The migration owner must own the schema objects and retain migration privileges. Set its URL only as FIRESTORM_MIGRATION_DATABASE_URL.
 Do not grant table ownership, superuser, or `BYPASSRLS` to the API role. Restrict
 database network access to the application hosts and keep all connection URLs out
 of source control.
