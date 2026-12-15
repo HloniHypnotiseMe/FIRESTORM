@@ -56,7 +56,6 @@ def test_postgres_service_auth_job_lifecycle_and_tenant_boundaries():
     job_b = service.submit_job(key_b.api_key, "https://example.com/b", "httpx")
     assert job_b.tenant_id == tenant_b.id
     assert [job.id for job in service.list_jobs(key_b.api_key)] == [job_b.id]
-    service.cancel_job(key_a.api_key, job_a.id) if False else None
     assert auth.revoke_api_key(key_b.record.id)
     assert auth.authenticate(key_b.api_key) is None
 
