@@ -31,6 +31,7 @@ Set `FIRESTORM_DOMAIN` to the DNS name that points to this VPS. Keep `.env.produ
 
 ```bash
 docker compose --env-file .env.production -f compose.production.yml up -d --build
+docker compose --env-file .env.production -f compose.production.yml run --rm grant-runtime
 docker compose --env-file .env.production -f compose.production.yml ps
 ```
 
