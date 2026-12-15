@@ -49,6 +49,8 @@ jobs:
           test -d "$C6_DEPLOY_ROOT/.git"
           test -d "$FIRESTORM_ROOT/.git"
           test -s "$C6_DEPLOY_ROOT/.env"
+          git -C "$C6_DEPLOY_ROOT" fetch origin main
+          git -C "$C6_DEPLOY_ROOT" checkout -B main origin/main
           cd "$FIRESTORM_ROOT"
           git fetch origin main
           git checkout -B main origin/main
