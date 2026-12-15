@@ -37,7 +37,8 @@ API_SCOPE_OPTION = typer.Option(
 API_KEY_EXPIRY_OPTION = typer.Option(None, min=1, help="Optional expiry in days")
 
 def _auth_store(database: Path):
-    database_url = Settings.from_env().database_url
+    settings = Settings.from_env()
+    database_url = settings.admin_database_url or settings.database_url
     if database_url:
         from firestorm.postgres_stores import PostgresAPIKeyStore
         return PostgresAPIKeyStore(database_url)
@@ -45,7 +46,8 @@ def _auth_store(database: Path):
 
 
 def _job_store(database: Path):
-    database_url = Settings.from_env().database_url
+    settings = Settings.from_env()
+    database_url = settings.worker_database_url or settings.database_url
     if database_url:
         from firestorm.postgres_stores import PostgresJobStore
         return PostgresJobStore(database_url)
