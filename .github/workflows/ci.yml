@@ -46,7 +46,7 @@ jobs:
           workflow = YAML.load_file(".github/workflows/deploy-production.yml", aliases: true)
           run = workflow.fetch("jobs").fetch("deploy").fetch("steps").first.fetch("run")
           File.write("/tmp/firestorm-deploy-run.sh", run)
-          remote = run.split("<<'REMOTE'\\n", 2).fetch(1).split("\\nREMOTE", 2).first
+          remote = run.split("<<'REMOTE'\n", 2).fetch(1).split("\nREMOTE", 2).first
           File.write("/tmp/firestorm-deploy-remote.sh", remote)
           RUBY
           bash -n /tmp/firestorm-deploy-run.sh
