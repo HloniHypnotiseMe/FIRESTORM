@@ -153,7 +153,9 @@ the public Caddy edge, Cloudflare DNS/proxy, and private PostgreSQL service.
 The C6 deployment integration is tracked in
 [ c6-deploy PR #10 ](https://github.com/HloniHypnotiseMe/c6-deploy/pull/10).
 It adds a separate `firestorm` database, four restricted database roles, an
-internal API network, a worker egress network, and a Cloudflare DNS-01 route.
+internal API network, a dedicated worker egress network, Cloudflare DNS-01 routing,
+and host DOCKER-USER rules for Cloudflare-only ingress and worker egress filtering
+([c6-deploy PR #12](https://github.com/HloniHypnotiseMe/c6-deploy/pull/12)).
 
 On the provisioned host, the expected checkouts are:
 
