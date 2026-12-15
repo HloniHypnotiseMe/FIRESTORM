@@ -97,3 +97,6 @@ job submission/read/list/cancel boundaries, worker claiming, heartbeat, and fenc
 completion. Production deployment still requires provisioned database roles,
 managed credentials, TLS ingress, backups, restore testing, monitoring, and an
 operational host; this code does not provision those infrastructure resources.
+
+
+The recommended single-VPS deployment is packaged in [DEPLOYMENT.md](DEPLOYMENT.md). It provisions these roles, applies migrations, grants runtime permissions, runs the API and worker separately, and terminates public traffic through Caddy HTTPS.

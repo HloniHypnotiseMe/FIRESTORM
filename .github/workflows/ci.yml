@@ -35,3 +35,72 @@ jobs:
       - run: pip install -e ".[dev,postgres]"
       - run: ruff check firestorm agents tests
       - run: pytest
+      - name: Validate production deployment assets
+        run: |
+          bash -n deploy/postgres/01-create-roles.sh
+          cp .env.production.example .env.production
+          docker compose --env-file .env.production -f compose.production.yml config --quiet
+          docker build -t firestorm:ci .
+      - name: Exercise production PostgreSQL role bootstrap
+        env:
+          PGPASSWORD: postgres
+          PGHOST: localhost
+          PGPORT: "5432"
+          POSTGRES_USER: postgres
+          POSTGRES_DB: firestorm_deploy_test
+          FIRESTORM_MIGRATOR_PASSWORD: ci-migrator-password
+          FIRESTORM_API_PASSWORD: ci-api-password
+          FIRESTORM_WORKER_PASSWORD: ci-worker-password
+          FIRESTORM_ADMIN_PASSWORD: ci-admin-password
+        run: |
+          createdb --host localhost --username postgres firestorm_deploy_test
+          bash deploy/postgres/01-create-roles.sh
+          export FIRESTORM_MIGRATION_DATABASE_URL="postgresql://firestorm_migrator:ci-migrator-password@localhost:5432/firestorm_deploy_test"
+          export FIRESTORM_DATABASE_URL="postgresql://firestorm_api:ci-api-password@localhost:5432/firestorm_deploy_test"
+          export FIRESTORM_WORKER_DATABASE_URL="postgresql://firestorm_worker:ci-worker-password@localhost:5432/firestorm_deploy_test"
+          export FIRESTORM_ADMIN_DATABASE_URL="postgresql://firestorm_admin:ci-admin-password@localhost:5432/firestorm_deploy_test"
+          python -m firestorm.postgres_migrations
+          psql "$FIRESTORM_MIGRATION_DATABASE_URL" -v ON_ERROR_STOP=1 -f deploy/postgres/grants.sql
+          python - <<'PY'
+          import os
+          import psycopg
+          from firestorm.postgres_stores import PostgresAPIKeyStore, PostgresJobStore
+          from firestorm.service import JobNotFoundError, TenantJobService
+
+          admin = PostgresAPIKeyStore(os.environ["FIRESTORM_ADMIN_DATABASE_URL"])
+          api = PostgresAPIKeyStore(os.environ["FIRESTORM_DATABASE_URL"])
+          worker = PostgresJobStore(os.environ["FIRESTORM_WORKER_DATABASE_URL"])
+          tenant_a = admin.create_tenant("Deployment CI tenant A")
+          tenant_b = admin.create_tenant("Deployment CI tenant B")
+          key_a = admin.issue_api_key(tenant_a.id, "ci", ["jobs:read", "jobs:write"])
+          key_b = admin.issue_api_key(tenant_b.id, "ci", ["jobs:read"])
+          assert api.authenticate(key_a.api_key).tenant_id == tenant_a.id
+          service = TenantJobService("unused.sqlite3", database_url=os.environ["FIRESTORM_DATABASE_URL"])
+          job = service.submit_job(key_a.api_key, "https://example.com", "httpx")
+          try:
+              service.get_job(key_b.api_key, job.id)
+          except JobNotFoundError:
+              pass
+          else:
+              raise AssertionError("Cross-tenant read was not blocked")
+          claimed = worker.claim_next_job("deployment-ci-worker", lease_seconds=30)
+          assert claimed is not None and claimed.id == job.id
+          finished = worker.mark_succeeded(job.id, {"status_code": 200}, claimed.worker_id, claimed.lease_version)
+          assert finished.status == "succeeded"
+          assert service.get_job(key_a.api_key, job.id).status == "succeeded"
+          with psycopg.connect(os.environ["FIRESTORM_DATABASE_URL"]) as connection:
+              assert not connection.execute(
+                  "SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user"
+              ).fetchone()[0]
+              try:
+                  connection.execute("SELECT id FROM api_keys").fetchone()
+              except psycopg.errors.InsufficientPrivilege:
+                  pass
+              else:
+                  raise AssertionError("API runtime role can read API key table")
+          with psycopg.connect(os.environ["FIRESTORM_WORKER_DATABASE_URL"]) as connection:
+              assert connection.execute(
+                  "SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user"
+              ).fetchone()[0]
+          print("Production PostgreSQL role bootstrap and end-to-end store checks passed")
+          PY

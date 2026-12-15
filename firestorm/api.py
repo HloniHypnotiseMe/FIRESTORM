@@ -126,7 +126,20 @@ def create_app(
 
     @app.get("/health", tags=["operations"])
     def health():
+        """Liveness probe: the API process is responding."""
         return {"status": "ok", "service": "firestorm"}
+
+    @app.get("/ready", tags=["operations"])
+    def readiness():
+        """Readiness probe: the configured durable job database is reachable."""
+        try:
+            app.state.service.check_database()
+        except Exception:  # noqa: BLE001 - any database failure must fail readiness
+            return JSONResponse(
+                status_code=503,
+                content={"status": "not_ready", "database": "unavailable"},
+            )
+        return {"status": "ready", "database": "ok"}
 
     @app.post("/v1/jobs", status_code=202, tags=["jobs"])
     def submit_job(payload: JobSubmission, authorization: str | None = Header(default=None)):
