@@ -29,12 +29,28 @@ app.add_typer(providers_app, name="providers")
 
 DEFAULT_JOB_DATABASE = Path("data/firestorm_jobs.sqlite3")
 DATABASE_OPTION = typer.Option(
-    DEFAULT_JOB_DATABASE, "--database", help="SQLite job and provider telemetry database path"
+    DEFAULT_JOB_DATABASE, "--database", help="SQLite path when PostgreSQL is not configured"
 )
 API_SCOPE_OPTION = typer.Option(
     ..., "--scope", help="Allowed scope; repeat for each permission"
 )
 API_KEY_EXPIRY_OPTION = typer.Option(None, min=1, help="Optional expiry in days")
+
+def _auth_store(database: Path):
+    database_url = Settings.from_env().database_url
+    if database_url:
+        from firestorm.postgres_stores import PostgresAPIKeyStore
+        return PostgresAPIKeyStore(database_url)
+    return APIKeyStore(database)
+
+
+def _job_store(database: Path):
+    database_url = Settings.from_env().database_url
+    if database_url:
+        from firestorm.postgres_stores import PostgresJobStore
+        return PostgresJobStore(database_url)
+    return SQLiteJobStore(database)
+
 
 
 def _engine(database: Path) -> Orchestrator:
