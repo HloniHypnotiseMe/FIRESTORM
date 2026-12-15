@@ -157,8 +157,8 @@ internal API network, a worker egress network, and a Cloudflare DNS-01 route.
 
 On the provisioned host, the expected checkouts are:
 
-- `~/c6-deploy`: shared C6 deployment definitions and protected `.env`.
-- `~/c6group/repos/FIRESTORM`: this application repository.
+- `/opt/c6-deploy`: shared C6 deployment definitions and protected `.env`.
+- `/opt/c6group/repos/FIRESTORM`: this application repository.
 
 The C6 `.env` holds the Cloudflare token, Firestorm domain, and independent
 migrator/API/worker/admin database passwords. It remains on the VPS and is not
