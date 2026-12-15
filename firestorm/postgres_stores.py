@@ -184,7 +184,8 @@ class PostgresJobStore:
             raise ValueError("limit must be between 1 and 1000")
         with self._connect() as conn, tenant_transaction(conn, tenant_id):
             rows = conn.execute(
-                "SELECT * FROM jobs WHERE tenant_id = %s ORDER BY created_at DESC, id DESC LIMIT %s",\n                (tenant_id, limit)
+                "SELECT * FROM jobs WHERE tenant_id = %s ORDER BY created_at DESC, id DESC LIMIT %s",
+                (tenant_id, limit)
             ).fetchall()
         return [_job_record(row) for row in rows]
 
