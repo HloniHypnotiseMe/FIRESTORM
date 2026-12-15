@@ -139,3 +139,61 @@ starts the Compose stack, and waits for the HTTPS readiness endpoint.
 
 The deployment workflow is manual by design: merging code does not automatically
 change the live production service.
+
+## 8. Target deployment: Contabo Node 01 through C6
+
+The selected C6 production target is Contabo Cloud VPS 8 Node 01. It already has a
+shared deployment design in the `HloniHypnotiseMe/c6-deploy` repository, including
+the public Caddy edge, Cloudflare DNS/proxy, and private PostgreSQL service.
+
+**Use that shared stack on Node 01. Do not start this repository's standalone
+`compose.production.yml` there**: the C6 Caddy service already owns public ports
+80 and 443, and the shared PostgreSQL service is the approved database host.
+
+The C6 deployment integration is tracked in
+[ c6-deploy PR #10 ](https://github.com/HloniHypnotiseMe/c6-deploy/pull/10).
+It adds a separate `firestorm` database, four restricted database roles, an
+internal API network, a worker egress network, and a Cloudflare DNS-01 route.
+
+On the provisioned host, the expected checkouts are:
+
+- `~/c6-deploy`: shared C6 deployment definitions and protected `.env`.
+- `~/c6group/repos/FIRESTORM`: this application repository.
+
+The C6 `.env` holds the Cloudflare token, Firestorm domain, and independent
+migrator/API/worker/admin database passwords. It remains on the VPS and is not
+copied into the FIRESTORM repository or GitHub Actions.
+
+## 9. GitHub-driven Node 01 deployment
+
+The manual workflow deploys the current FIRESTORM `main` branch through the C6
+Compose stack. It does not overwrite the C6 `.env` file.
+
+Create a GitHub environment named `production` and add these environment secrets:
+
+- `FIRESTORM_VPS_HOST`: Contabo public IP or hostname.
+- `FIRESTORM_VPS_USER`: SSH deployment user with Docker Compose access.
+- `FIRESTORM_VPS_PORT`: optional SSH port; defaults to 22.
+- `FIRESTORM_VPS_SSH_PRIVATE_KEY`: dedicated deployment SSH private key.
+- `FIRESTORM_VPS_KNOWN_HOSTS`: independently verified SSH host-key line.
+
+Verify the VPS host-key fingerprint independently before saving the known-hosts
+entry. Do not paste SSH private keys or production credentials into chat.
+
+After Node 01 is provisioned, the C6 stack is installed, the Firestorm source
+checkout exists, DNS is configured, and the C6 `.env` is populated, open GitHub
+Actions, choose **FIRESTORM Production Deploy**, run it from `main`, and set the
+confirmation input to true. The workflow fetches FIRESTORM main, builds the API,
+worker and Caddy services, reapplies database grants, then waits for the HTTPS
+readiness endpoint.
+
+The deployment workflow is manual. Merging application code does not automatically
+change the live production service.
+
+## 10. Current infrastructure status
+
+The repository code, PostgreSQL runtime, standalone container package, C6 Node 01
+integration, and GitHub deployment workflow are prepared. The Contabo Cloud VPS 8
+Node 01 is not yet provisioned, so it has no public IP and no SSH destination.
+DNS, TLS, live API traffic, host egress rules, and backup/restore cannot be verified
+until the host exists. The service must remain **NOT LIVE** until those checks pass.
