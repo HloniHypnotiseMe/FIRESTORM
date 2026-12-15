@@ -83,7 +83,7 @@ def main() -> None:
     args = parser.parse_args()
     import os
 
-    database_url = args.database_url or os.getenv("FIRESTORM_DATABASE_URL")
+    database_url = (\n        args.database_url\n        or os.getenv("FIRESTORM_MIGRATION_DATABASE_URL")\n        or os.getenv("FIRESTORM_DATABASE_URL")\n    )
     if not database_url:
         parser.error("Set FIRESTORM_DATABASE_URL or pass --database-url")
     applied = apply_migrations(database_url)
