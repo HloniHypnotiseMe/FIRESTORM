@@ -77,7 +77,7 @@ jobs:
           import os
           import psycopg
           from firestorm.postgres_stores import PostgresAPIKeyStore, PostgresJobStore
-          from firestorm.service import JobNotFoundError, TenantJobService
+          from firestorm.service import AuthorizationError, JobNotFoundError, TenantJobService
 
           with psycopg.connect(os.environ["FIRESTORM_MIGRATION_DATABASE_URL"]) as connection:
               function = connection.execute(
@@ -100,16 +100,27 @@ jobs:
           tenant_a = admin.create_tenant("Deployment CI tenant A")
           tenant_b = admin.create_tenant("Deployment CI tenant B")
           key_a = admin.issue_api_key(tenant_a.id, "ci", ["jobs:read", "jobs:write"])
-          key_b = admin.issue_api_key(tenant_b.id, "ci", ["jobs:read"])
+          key_b = admin.issue_api_key(tenant_b.id, "ci", ["jobs:read", "jobs:cancel"])
           assert api.authenticate(key_a.api_key).tenant_id == tenant_a.id
           service = TenantJobService("unused.sqlite3", database_url=os.environ["FIRESTORM_DATABASE_URL"])
           job = service.submit_job(key_a.api_key, "https://example.com", "httpx")
+          assert service.list_jobs(key_b.api_key) == []
+          for operation, label in (
+              (lambda: service.get_job(key_b.api_key, job.id), "cross-tenant read"),
+              (lambda: service.cancel_job(key_b.api_key, job.id), "cross-tenant cancellation"),
+          ):
+              try:
+                  operation()
+              except JobNotFoundError:
+                  pass
+              else:
+                  raise AssertionError(f"{label} was not blocked")
           try:
-              service.get_job(key_b.api_key, job.id)
-          except JobNotFoundError:
+              service.submit_job(key_b.api_key, "https://example.org", "httpx")
+          except AuthorizationError:
               pass
           else:
-              raise AssertionError("Cross-tenant read was not blocked")
+              raise AssertionError("Missing jobs:write scope was not enforced")
           claimed = worker.claim_next_job("deployment-ci-worker", lease_seconds=30)
           assert claimed is not None and claimed.id == job.id
           finished = worker.mark_succeeded(job.id, {"status_code": 200}, claimed.worker_id, claimed.lease_version)
