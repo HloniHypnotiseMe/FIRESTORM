@@ -16,6 +16,7 @@ def test_migration_files_are_numbered_and_sorted():
     assert [path.name for _, path in files] == [
         "0001_initial_shared_schema.sql",
         "0002_secure_api_key_authentication.sql",
+        "0003_harden_api_key_auth_function.sql",
     ]
 
 
@@ -42,6 +43,7 @@ def test_migrations_are_repeatable_and_tenant_rows_are_isolated():
     assert set(first_run) <= {
         "0001_initial_shared_schema.sql",
         "0002_secure_api_key_authentication.sql",
+        "0003_harden_api_key_auth_function.sql",
     }
     assert apply_migrations(DATABASE_URL) == []
 
