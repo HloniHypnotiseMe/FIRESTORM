@@ -57,25 +57,25 @@ Caddy handles TLS. Keep the API container on the private Docker network.
 
 ## 5. Provision the first customer
 
-Load the protected environment into your operator shell, then run account commands through a one-off container using the administrator connection only:
+Run account commands through the dedicated, one-off operator service. The
+administrator URL is injected into that container only; it is not present in
+the API or worker service environments:
 
 ```bash
-set -a
-source .env.production
-set +a
+docker compose --env-file .env.production -f compose.host-caddy.yml \
+  --profile operator run --rm --no-deps operator \
+  accounts create "First customer"
 
-docker compose --env-file .env.production -f compose.production.yml run --rm \
-  -e FIRESTORM_ADMIN_DATABASE_URL api \
-  firestorm accounts create "First customer"
-
-docker compose --env-file .env.production -f compose.production.yml run --rm \
-  -e FIRESTORM_ADMIN_DATABASE_URL api \
-  firestorm accounts key-create TENANT_ID "Production integration" \
+docker compose --env-file .env.production -f compose.host-caddy.yml \
+  --profile operator run --rm --no-deps operator \
+  accounts key-create TENANT_ID "Production integration" \
   --scope jobs:read --scope jobs:write --scope jobs:cancel
 ```
 
-Replace `TENANT_ID` with the account ID printed by the first command. The API secret is displayed once. Store it in the customer secret manager; never put it in source control, logs, tickets, or chat.
-
+Replace `TENANT_ID` with the account ID printed by the first command. The API
+secret is displayed once. Store it in the customer secret manager; never put it
+in source control, logs, tickets, or chat. The operator container exits and is
+removed after each command.
 The worker is already running as a separate service. Customer integrations submit jobs to `POST /v1/jobs` with the bearer key and retrieve results through `GET /v1/jobs/{job_id}`.
 
 ## 6. Operations
@@ -108,7 +108,7 @@ docker compose --env-file .env.production -f compose.production.yml up -d --buil
 - The public API receives only `FIRESTORM_DATABASE_URL` and cannot bypass RLS.
 - The worker receives only `FIRESTORM_WORKER_DATABASE_URL`; that role has `BYPASSRLS` because it must claim jobs across tenants.
 - The migration service receives only `FIRESTORM_MIGRATION_DATABASE_URL`.
-- The administrator URL is supplied only to trusted one-off account commands.
+- The administrator URL is supplied only to the dedicated, one-off `operator` service (Compose profile `operator`); it is never part of the API or worker environment.
 - The PostgreSQL bootstrap superuser is used only for initial role creation and operator backup tasks; it is not passed to API or worker containers.
 - SQLite remains available for local development.
 
