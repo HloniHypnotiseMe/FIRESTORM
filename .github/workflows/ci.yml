@@ -40,6 +40,7 @@ jobs:
           bash -n deploy/postgres/01-create-roles.sh
           cp .env.production.example .env.production
           docker compose --env-file .env.production -f compose.production.yml config --quiet
+          docker compose --env-file .env.production -f compose.host-caddy.yml --profile operator config --quiet
           ruby -e 'require "yaml"; YAML.load_file(".github/workflows/deploy-production.yml", aliases: true)'
           ruby - <<'RUBY'
           require "yaml"
@@ -76,24 +77,50 @@ jobs:
           import os
           import psycopg
           from firestorm.postgres_stores import PostgresAPIKeyStore, PostgresJobStore
-          from firestorm.service import JobNotFoundError, TenantJobService
+          from firestorm.service import AuthorizationError, JobNotFoundError, TenantJobService
 
+          with psycopg.connect(os.environ["FIRESTORM_MIGRATION_DATABASE_URL"]) as connection:
+              function = connection.execute(
+                  "SELECT proconfig, pg_get_userbyid(proowner) "
+                  "FROM pg_proc WHERE oid = 'public.firestorm_authenticate_api_key(text,text)'::regprocedure"
+              ).fetchone()
+              assert function is not None
+              assert "search_path=pg_catalog" in function[0]
+              assert function[1] == "firestorm_migrator"
+              public_execute = connection.execute(
+                  "SELECT EXISTS ("
+                  "SELECT 1 FROM pg_proc p CROSS JOIN LATERAL aclexplode(p.proacl) a "
+                  "WHERE p.oid = 'public.firestorm_authenticate_api_key(text,text)'::regprocedure "
+                  "AND a.grantee = 0 AND a.privilege_type = 'EXECUTE')"
+              ).fetchone()[0]
+              assert not public_execute, "PUBLIC can execute the API-key auth function"
           admin = PostgresAPIKeyStore(os.environ["FIRESTORM_ADMIN_DATABASE_URL"])
           api = PostgresAPIKeyStore(os.environ["FIRESTORM_DATABASE_URL"])
           worker = PostgresJobStore(os.environ["FIRESTORM_WORKER_DATABASE_URL"])
           tenant_a = admin.create_tenant("Deployment CI tenant A")
           tenant_b = admin.create_tenant("Deployment CI tenant B")
           key_a = admin.issue_api_key(tenant_a.id, "ci", ["jobs:read", "jobs:write"])
-          key_b = admin.issue_api_key(tenant_b.id, "ci", ["jobs:read"])
+          key_b = admin.issue_api_key(tenant_b.id, "ci", ["jobs:read", "jobs:cancel"])
           assert api.authenticate(key_a.api_key).tenant_id == tenant_a.id
           service = TenantJobService("unused.sqlite3", database_url=os.environ["FIRESTORM_DATABASE_URL"])
           job = service.submit_job(key_a.api_key, "https://example.com", "httpx")
+          assert service.list_jobs(key_b.api_key) == []
+          for operation, label in (
+              (lambda: service.get_job(key_b.api_key, job.id), "cross-tenant read"),
+              (lambda: service.cancel_job(key_b.api_key, job.id), "cross-tenant cancellation"),
+          ):
+              try:
+                  operation()
+              except JobNotFoundError:
+                  pass
+              else:
+                  raise AssertionError(f"{label} was not blocked")
           try:
-              service.get_job(key_b.api_key, job.id)
-          except JobNotFoundError:
+              service.submit_job(key_b.api_key, "https://example.org", "httpx")
+          except AuthorizationError:
               pass
           else:
-              raise AssertionError("Cross-tenant read was not blocked")
+              raise AssertionError("Missing jobs:write scope was not enforced")
           claimed = worker.claim_next_job("deployment-ci-worker", lease_seconds=30)
           assert claimed is not None and claimed.id == job.id
           finished = worker.mark_succeeded(job.id, {"status_code": 200}, claimed.worker_id, claimed.lease_version)

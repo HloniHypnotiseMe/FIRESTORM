@@ -37,7 +37,7 @@ GRANT EXECUTE ON FUNCTION firestorm_authenticate_api_key(TEXT, TEXT) TO firestor
 The API role gets no direct access to `api_keys` or `tenants`. API-key lookup
 runs through the migration-owned `SECURITY DEFINER` function, which returns only
 the tenant ID, key ID, and scopes for an active, unexpired credential. The function
-has a fixed search path and execution is revoked from `PUBLIC`.
+uses only `pg_catalog` as its search path, schema-qualifies the protected table, and has execution revoked from `PUBLIC`. Migration `0003_harden_api_key_auth_function.sql` applies this hardening to existing databases.
 
 **Worker role** — set `FIRESTORM_WORKER_DATABASE_URL` only in the worker process.
 The worker must claim jobs across tenants, so it needs `BYPASSRLS`; it must never
@@ -50,9 +50,10 @@ GRANT USAGE ON SCHEMA public TO firestorm_worker;
 GRANT SELECT, INSERT, UPDATE ON TABLE jobs TO firestorm_worker;
 ```
 
-**Trusted operator role** — set `FIRESTORM_ADMIN_DATABASE_URL` only for account
-provisioning and key administration. It needs access to `tenants` and `api_keys`.
-Do not use this credential in the public API or worker.
+**Trusted operator role** — set `FIRESTORM_ADMIN_DATABASE_URL` only in a one-off
+operator process for account provisioning and key administration. It needs access
+to `tenants` and `api_keys`. Never inject this credential into the long-running
+public API or worker.
 
 ```sql
 CREATE ROLE firestorm_admin LOGIN NOSUPERUSER NOBYPASSRLS;
@@ -82,7 +83,7 @@ lease; it is marked for manual review to avoid duplicate external charges/action
 
 - `FIRESTORM_DATABASE_URL`: authenticated API runtime; PostgreSQL when set.
 - `FIRESTORM_WORKER_DATABASE_URL`: worker and trusted job CLI operations.
-- `FIRESTORM_ADMIN_DATABASE_URL`: account and API-key CLI operations.
+- `FIRESTORM_ADMIN_DATABASE_URL`: account and API-key CLI operations, supplied only to a one-off operator container in production.
 - If these are absent, local CLI/API behavior continues to use SQLite.
 
 Install the PostgreSQL extra in every runtime environment. Run migrations before
