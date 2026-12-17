@@ -54,6 +54,19 @@ services:
     networks:
       - database
 
+  # Trusted account/key administration. This profile is run on demand and is
+  # never started as part of the public API/worker stack.
+  operator:
+    image: firestorm:production
+    profiles: ["operator"]
+    restart: "no"
+    entrypoint: ["firestorm"]
+    command: ["--help"]
+    environment:
+      FIRESTORM_ADMIN_DATABASE_URL: ${FIRESTORM_ADMIN_DATABASE_URL:?Set admin database URL}
+    networks:
+      - database
+
   api:
     image: firestorm:production
     build:
